@@ -96,7 +96,8 @@ Fuentes públicas consultadas en diciembre de 2026. Las ecuaciones están escrit
 
 ## Detalles
 
-- Es un único archivo, `index.html`, sin dependencias ni compilación. Se abre directamente en cualquier navegador con WebGL.
+- El juego es un único archivo, `index.html`, sin dependencias. Se abre directamente en cualquier navegador con WebGL.
+- Las fuentes están en `src/`. `python3 build.py` las junta en `index.html`, y las pruebas de `tests/` se lanzan con Node, por ejemplo `node tests/phys.js`.
 - Ajusta solo la nitidez si la gráfica del equipo no da abasto. Con poca batería, algunos navegadores limitan las páginas a 30 imágenes por segundo.
 - El progreso (caja, mejoras, mejor misión y ajustes) se guarda solo en tu navegador, con `localStorage`. El juego no envía datos a ningún servidor.
 - Las tipografías se cargan desde Google Fonts. Sin conexión se usan las del sistema.

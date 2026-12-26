@@ -1,0 +1,8 @@
+const Sim = require('./load')(process.env.PAGE || __dirname + '/../index.html'), DT = 1 / 60, human = require('./human')(Sim, DT);
+const who = process.argv[2], from = +process.argv[3], to = +process.argv[4], assist = +(process.argv[5] || 1), verbose = process.argv[6];
+for (let seed = from; seed <= to; seed++) { const st = Sim.newState({}, 'play', seed * 101, { assist }); const fly = who === 'human' ? human(st) : () => Sim.autopilot(st); const log = []; let traps = 0, hits = 0, end = '', near = 0, hp = 9, ph = '';
+  for (let i = 0; i < 60 * (+process.env.LIMIT || 900) && !st.over; i++) { Sim.step(st, fly(), DT);
+    if (verbose && st.ap.phase !== ph) { ph = st.ap.phase; const p = st.plane; console.log('   ', st.t.toFixed(0), ph, 'z', p.z.toFixed(0), 'kt', (p.kcas / Sim.KT).toFixed(0), 'fuel', p.fuel.toFixed(0), 'rk', p.rockets, 'bm', p.bombs, 'hp', p.hp, st.enemy ? 'rival a ' + (Math.hypot(st.enemy.x - p.x, st.enemy.y - p.y) / 1000).toFixed(1) + ' km, hp ' + st.enemy.hp.toFixed(1) : ''); }
+    for (const e of st.events) { if (e.type === 'trap') { traps++; log.push('cable' + e.wire + '/' + e.mark); } if (e.type === 'blast') hits++; if (e.type === 'lost') log.push('PERDIDO:' + e.why + '@' + st.ap.phase + '@' + st.t.toFixed(0)); if (e.type === 'sunk') log.push('HUNDIDO@' + st.t.toFixed(0)); if (e.type === 'bolter') log.push('bolter'); if (e.type === 'hit') log.push('tocado'); if (e.type === 'ownhit') log.push('bomba-nuestro'); if (e.type === 'parked') log.push(e.towed ? 'remolcado' : 'aparcado'); if (e.type === 'raid') log.push('raid'); }
+    st.events.length = 0; if (st.sunk && traps) { end = 'completa'; break; } }
+  console.log(who, seed, end || ('t' + st.t.toFixed(0) + ' ' + st.ap.phase), 'impactos', hits, 'ganado', st.earned, log.join(' ')); }

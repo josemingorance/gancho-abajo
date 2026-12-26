@@ -1,0 +1,235 @@
+
+<section class="board" id="board">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="cv" tabindex="0" role="img" aria-label="Vista desde la cabina del caza: mar, cielo, tu portaaviones y el rival, con el visor y los instrumentos"></canvas>
+
+  <header class="hud">
+    <div class="brand">Gancho abajo<small>Portaaviones Valdehierro · caza embarcado</small></div>
+    <dl class="gauges">
+      <div class="gauge"><dt>Vuelo</dt><dd id="g-mode">—</dd></div>
+      <div class="gauge opt" id="box-done"><dt>Hundidos</dt><dd id="g-done">0</dd></div>
+      <div class="gauge money"><dt>Caja</dt><dd id="g-money">0 €</dd></div>
+      <div class="gauge" id="box-strikes"><dt>Aviones perdidos</dt><dd class="lamps" id="g-strikes" role="img" aria-label="0 de 3"><i></i><i></i><i></i></dd></div>
+    </dl>
+    <div class="actions">
+      <button class="btn" id="b-shop" type="button">Hangar</button>
+      <button class="btn" id="b-help" type="button">Mandos</button>
+      <button class="btn" id="b-pause" type="button" disabled>Pausa</button>
+      <button class="btn" id="b-sound" type="button" aria-pressed="true">Sonido</button>
+    </div>
+    <div class="flight" id="flight" aria-hidden="true" hidden>
+      <div id="box-hp"><span>Avión</span><b class="dots" id="f-hp"></b></div>
+      <div id="box-own"><span>Casco</span><b id="f-own">6/6</b></div>
+      <div id="box-foe"><span>Rival</span><b id="f-foe">—</b></div>
+      <div><span>Apontajes</span><b class="marks" id="g-board">—</b></div>
+      <div><span>Media</span><b id="g-mean">—</b></div>
+    </div>
+  </header>
+  <div class="banner" id="banner" role="status" aria-live="polite"></div>
+
+  <div class="card title" id="card-title" tabindex="-1">
+    <p class="kicker">Simulador de caza embarcado</p>
+    <h1>Gancho abajo</h1>
+    <p>Sales por la catapulta, atacas al portaaviones rival y vuelves a engancharte a tu cubierta. El avión pesa, tarda y se cae como uno de verdad.</p>
+    <p class="warn" id="no-gl" hidden>Este navegador no ofrece gráficos 3D (WebGL) y sin ellos no hay simulador. Prueba con otro navegador o activa la aceleración gráfica.</p>
+    <div class="row">
+      <button class="btn primary" id="b-start" type="button">Misión</button>
+      <button class="btn" id="b-school" type="button">Escuela de apontaje</button>
+      <button class="btn" id="b-free" type="button">Vuelo libre</button>
+    </div>
+    <ul class="howto keyb">
+      <li><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></span><span>La palanca. <b>↓</b> tira de ella y sube el morro; <b>← →</b> alabean.</span></li>
+      <li><span><kbd>W</kbd> <kbd>S</kbd></span><span>El motor. Hace tope al 80 %: suelta y vuelve a pulsar <b>W</b> para la poscombustión.</span></li>
+      <li><span><kbd>G</kbd> <kbd>F</kbd> <kbd>H</kbd></span><span>Tren, flaps y gancho. Arriba para volar, abajo para apontar.</span></li>
+      <li><span><kbd>Espacio</kbd> <kbd>X</kbd></span><span>Disparar y cambiar de arma: cañón, cohetes o bombas.</span></li>
+      <li><span><kbd>K</kbd></span><span>Todos los mandos, cómo se aponta y ajuste del joystick.</span></li>
+    </ul>
+    <ul class="howto touch">
+      <li><span><b>Palanca</b></span><span>El círculo de la izquierda. Hacia abajo tira y sube el morro.</span></li>
+      <li><span><b>Motor</b></span><span>La barra de la derecha. La zona roja es la poscombustión.</span></li>
+      <li><span><b>Tren, flaps, gancho</b></span><span>Arriba para volar, abajo para apontar.</span></li>
+      <li><span><b>Fuego y arma</b></span><span>Cañón, cohetes o bombas, con el tren arriba.</span></li>
+    </ul>
+    <p class="opt">¿Primera vez? Empieza por la escuela: te deja en la senda, a una milla del barco, y puedes repetir la pasada las veces que quieras. Con ayuda, el gas va solo; sin ella, como los de verdad.</p>
+    <div class="row">
+      <button class="btn" id="b-aid" type="button">Ayuda: ninguna</button>
+      <button class="btn" id="b-from" type="button">Escuela: desde la senda</button>
+      <button class="btn" id="b-invert" type="button">Palanca: ↓ sube el morro</button>
+      <button class="btn phone" id="b-tilt" type="button">Inclinación: no</button>
+      <button class="btn" id="b-title-help" type="button">Mandos</button>
+      <button class="btn" id="b-title-shop" type="button">Hangar</button>
+    </div>
+    <p class="opt phone" id="tilt-note">También puedes pilotar inclinando el teléfono: actívalo con «Inclinación» y sujétalo como te sea cómodo, que esa postura será el centro.</p>
+    <p class="foot" id="title-foot"></p>
+  </div>
+
+  <div class="card" id="card-pause" tabindex="-1" hidden>
+    <p class="kicker">Vuelo congelado</p>
+    <h1>Pausa</h1>
+    <p>Todo queda quieto, también el combustible.</p>
+    <div class="row">
+      <button class="btn primary" id="b-resume" type="button">Reanudar</button>
+      <button class="btn" id="b-help2" type="button">Mandos</button>
+      <button class="btn" id="b-quit" type="button">Volver a la portada</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-aid2" type="button">Ayuda: ninguna</button>
+      <button class="btn" id="b-invert2" type="button">Palanca: ↓ sube el morro</button>
+      <button class="btn phone" id="b-tilt2" type="button">Inclinación: no</button>
+      <button class="btn" id="b-auto" type="button">Que vuele el piloto automático</button>
+    </div>
+    <p class="opt">El piloto automático vuela la salida entera con tus mismos mandos, para ver cómo se hace. Al tocar cualquier mando recuperas el avión, pero esa misión ya no suma a la caja.</p>
+    <p class="opt phone">«Inclinación» convierte el teléfono en la palanca: gíralo como un volante para virar e inclina hacia ti la parte de arriba para subir el morro. Al reanudar, la postura en que lo tengas será el centro.</p>
+  </div>
+
+  <div class="card" id="card-over" tabindex="-1" hidden>
+    <p class="kicker">Parte de operaciones</p>
+    <h1>Misión terminada</h1>
+    <p id="o-why"></p>
+    <dl class="stats">
+      <dt>Portaaviones hundidos</dt><dd id="o-done">0</dd>
+      <dt>Bombarderos derribados</dt><dd id="o-kills">0</dd>
+      <dt>Apontajes (con OK)</dt><dd id="o-traps">0</dd>
+      <dt>Nota media del oficial, sobre 5</dt><dd id="o-mean">—</dd>
+      <dt>Recaudado en la misión</dt><dd id="o-earned">0 €</dd>
+      <dt>Mejor misión</dt><dd id="o-best">0 €</dd>
+    </dl>
+    <div class="row">
+      <button class="btn primary" id="b-again" type="button">Nueva misión</button>
+      <button class="btn" id="b-over-shop" type="button">Ir al hangar</button>
+      <button class="btn" id="b-over-title" type="button">Portada</button>
+    </div>
+  </div>
+
+  <div class="pad" id="pad" aria-label="Mandos táctiles">
+    <div class="stick" id="stick" aria-label="Palanca: arrastra para inclinar y mover el morro"><i id="knob"></i></div>
+    <div class="lever" id="lever" aria-label="Motor: arrastra arriba o abajo"><span class="ab">PC</span><div class="slot"><i id="grip"></i></div></div>
+    <button class="trigger" type="button" data-hold="fire">Fuego</button>
+    <div class="keys a">
+      <button type="button" data-tap="gear">Tren</button>
+      <button type="button" data-tap="flaps">Flaps</button>
+      <button type="button" data-tap="hook">Gancho</button>
+      <button type="button" data-tap="assist">Ayuda</button>
+      <button type="button" data-tap="weapon">Arma</button>
+    </div>
+    <div class="keys b">
+      <button type="button" data-hold="brake">Freno</button>
+      <button type="button" data-tap="act" id="b-act">Saluda</button>
+      <button type="button" data-tap="home" aria-label="Mirar al barco">Barco</button>
+      <button type="button" data-tap="view" aria-label="Vista exterior">Vista</button>
+      <button type="button" id="b-centre">Inclinar</button>
+    </div>
+  </div>
+</section>
+
+<div class="modal" id="shop" hidden role="dialog" aria-modal="true" aria-labelledby="shop-h">
+  <div class="sheet">
+    <header>
+      <h2 id="shop-h">Hangar</h2>
+      <span class="cash" id="shop-money">0 €</span>
+    </header>
+    <div id="shop-list"></div>
+    <div class="row">
+      <button class="btn primary" id="b-shop-close" type="button">Cerrar el hangar</button>
+      <span class="spacer"></span>
+      <button class="btn" id="b-reset" type="button">Borrar progreso</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="help" hidden role="dialog" aria-modal="true" aria-labelledby="help-h">
+  <div class="sheet wide">
+    <header>
+      <h2 id="help-h">Mandos</h2>
+      <button class="btn primary end" id="b-help-close" type="button">Cerrar</button>
+    </header>
+    <div class="cols touch">
+      <section>
+        <h3>Volar</h3>
+        <dl class="binds">
+          <dt><b>Círculo</b></dt><dd>Palanca. Hacia abajo tira y sube el morro, a los lados alabea. En cubierta gira la rueda de morro</dd>
+          <dt><b>Barra</b></dt><dd>Motor. La zona roja es la poscombustión</dd>
+          <dt><b>Freno</b></dt><dd>Mantenlo: aerofreno en vuelo, frenos en cubierta</dd>
+          <dt><b>Inclinar</b></dt><dd>El teléfono hace de palanca. Después dice «Centrar» y toma como centro la postura que tengas</dd>
+        </dl>
+        <h3>Sistemas</h3>
+        <dl class="binds">
+          <dt><b>Tren, Gancho</b></dt><dd>Bajan y suben</dd>
+          <dt><b>Flaps</b></dt><dd>Arriba, medio, todo</dd>
+          <dt><b>Ayuda</b></dt><dd>Con flaps, ayuda de apontaje: manual, gas automático, gas y senda. Limpio, mantiene la velocidad</dd>
+          <dt><b>Saluda</b></dt><dd>Dispara la catapulta con el motor al tope. Después pasa a «Remolque», que te lleva a la catapulta, o a «Repetir» en la escuela</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>Armas</h3>
+        <dl class="binds">
+          <dt><b>Fuego</b></dt><dd>Disparar o soltar. Solo con el tren arriba</dd>
+          <dt><b>Arma</b></dt><dd>Cañón, cohetes, bombas</dd>
+        </dl>
+        <h3>Vista</h3>
+        <dl class="binds">
+          <dt><b>Arrastrar</b></dt><dd>Mirar alrededor. Al soltar vuelves al frente</dd>
+          <dt><b>Barco</b></dt><dd>Mirar a tu barco</dd>
+          <dt><b>Vista</b></dt><dd>Vista exterior</dd>
+        </dl>
+      </section>
+    </div>
+    <div class="cols keyb">
+      <section>
+        <h3>Volar</h3>
+        <dl class="binds">
+          <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Palanca. ↓ tira, ↑ empuja, ← → alabean</dd>
+          <dt><kbd>W</kbd> <kbd>S</kbd></dt><dd>Motor. Tope al 80 %; con otro toque de W, poscombustión</dd>
+          <dt><kbd>A</kbd> <kbd>D</kbd></dt><dd>Pedales. En cubierta giran la rueda de morro</dd>
+          <dt><kbd>,</kbd> <kbd>.</kbd></dt><dd>Compensador: cambia el ángulo de aproximación</dd>
+          <dt><kbd>B</kbd></dt><dd>Aerofreno en vuelo, frenos en cubierta</dd>
+        </dl>
+        <h3>Sistemas</h3>
+        <dl class="binds">
+          <dt><kbd>G</kbd> <kbd>H</kbd></dt><dd>Tren y gancho</dd>
+          <dt><kbd>F</kbd></dt><dd>Flaps: arriba, medio, todo</dd>
+          <dt><kbd>T</kbd></dt><dd>Con flaps, ayuda de apontaje: manual, gas automático, gas y senda. Limpio, mantiene la velocidad</dd>
+          <dt><kbd>Intro</kbd></dt><dd>Saludar para que dispare la catapulta</dd>
+          <dt><kbd>R</kbd></dt><dd>Remolque a la catapulta. En la escuela, otra pasada</dd>
+          <dt><kbd>J</kbd></dt><dd>Vaciar combustible para apontar ligero</dd>
+        </dl>
+      </section>
+      <section>
+        <h3>Armas</h3>
+        <dl class="binds">
+          <dt><kbd>Espacio</kbd></dt><dd>Disparar o soltar. Solo con el tren arriba</dd>
+          <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Cañón, cohetes, bombas. <kbd>X</kbd> pasa a la siguiente</dd>
+        </dl>
+        <h3>Vista</h3>
+        <dl class="binds">
+          <dt>Arrastrar</dt><dd>Mirar alrededor. Al soltar vuelves al frente</dd>
+          <dt><kbd>C</kbd></dt><dd>Mirar a tu barco</dd>
+          <dt><kbd>Z</kbd> <kbd>V</kbd></dt><dd>Zoom y vista exterior</dd>
+        </dl>
+        <h3>Ratón</h3>
+        <dl class="binds">
+          <dt><kbd>M</kbd></dt><dd>El ratón pasa a ser la palanca. La rueda mueve el motor, el botón izquierdo dispara y el derecho cambia de arma</dd>
+        </dl>
+        <h3>Juego</h3>
+        <dl class="binds">
+          <dt><kbd>P</kbd> <kbd>K</kbd></dt><dd>Pausa y esta hoja</dd>
+        </dl>
+      </section>
+    </div>
+    <section>
+      <h3>Cómo se aponta</h3>
+      <ol class="steps">
+        <li>A tres millas por popa, baja de 250 nudos: tren, dos toques de flaps y gancho.</li>
+        <li>La <b>palanca</b> fija el ángulo. Busca 8,1 grados: se enciende el anillo ámbar junto al visor. Compensado, se queda ahí al soltar.</li>
+        <li>El <b>motor</b> manda en la altura. Más gas sube la bola, menos la baja. Da toques cortos y adelántate, que las turbinas tardan.</li>
+        <li>Bola ámbar entre las luces verdes: en la senda. Por arriba, alto. Por abajo o roja, bajo: motor.</li>
+        <li>La pista mira 9 grados a la izquierda del barco y se te va hacia la derecha. Corrige con alabeos pequeños.</li>
+        <li>Al tocar, motor a fondo. Si ningún cable te para, vuelves al aire. Si el oficial dice «¡Al aire!», se obedece.</li>
+      </ol>
+    </section>
+    <section>
+      <h3>Joystick o mando</h3>
+      <div id="pad-map"></div>
+    </section>
+  </div>
+</div>

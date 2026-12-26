@@ -1,0 +1,517 @@
+// ---------------------------------------------------------------------------
+// The world outside the canopy and the cockpit inside it, in plain WebGL with
+// no libraries. Every model and texture is built here from numbers. Positions
+// reach the graphics card relative to the eye, so that single precision is
+// enough thirty kilometres from the origin.
+// ---------------------------------------------------------------------------
+const Gfx = (() => {
+  'use strict';
+  const { clamp, cross, unit, DECK, ISLAND, WIRES, LAND, LENS, CAT, PARKED, REST, AF, ANGLE, fromLand } = Sim;
+  let gl = null, W = 1, H = 1, aniso = null, small = false;
+  const P = {}, T = {}, M = {};
+
+  // ----- shaders -----
+  const LIGHT = `
+precision highp float;
+uniform vec3 uSun, uHor, uZen, uSunCol;
+vec3 skyCol(vec3 d) {
+  float h = max(d.z, 0.0), s = max(dot(d, uSun), 0.0);
+  vec3 c = mix(uHor, uZen, 1.0 - exp(-h * 3.4));
+  return c + uSunCol * (0.07 * pow(s, 6.0) + 0.22 * pow(s, 60.0));
+}`;
+  const SKY_V = `attribute vec2 aP; uniform vec4 uView; varying vec2 vP;
+void main() { vP = vec2((aP.x * 0.5 + 0.5) * uView.x - uView.z, (aP.y * 0.5 + 0.5) * uView.y - uView.w); gl_Position = vec4(aP, 1.0, 1.0); }`;
+  const SKY_F = LIGHT + `
+varying vec2 vP;
+uniform vec3 uF, uR, uU;
+uniform float uZ, uHaze, uSea, uCloudZ, uCover;
+uniform sampler2D uN;
+uniform mat2 uM1, uM2, uM3, uM4, uM5;
+uniform vec2 uO1, uO2, uO3, uO4, uO5, uC1, uC2, uC3;
+uniform vec4 uShip[2];
+uniform vec2 uOn;
+float wake(vec2 g, vec4 s, float n, float m) {
+  vec2 q = g - s.xy;
+  float a = dot(q, s.zw), b = dot(q, vec2(s.w, -s.z)), L = -a, x = 318.0 - a, ab = abs(b);
+  if (x < -12.0 || L > 3600.0 || ab > 700.0) return 0.0;
+  float back = max(L, 0.0), wide = 15.0 + 0.03 * back;
+  float core = exp(-b * b / (wide * wide)) * exp(-back / 1250.0) * smoothstep(-4.0, 14.0, L) * (0.35 + 1.1 * n);
+  float edge = 20.0 * pow(clamp(x / 80.0, 0.0, 1.0), 0.6);
+  float side = step(-2.0, a) * exp(-abs(ab - edge - 2.0) / 3.5) * (0.35 + n) * 0.9;
+  float d = (ab - 9.0 - max(x, 0.0) * 0.21) / (3.0 + 0.018 * max(x, 0.0));
+  float arm = exp(-d * d) * exp(-max(x, 0.0) / 620.0) * 0.55 * (0.4 + m);
+  return clamp(core + side + arm, 0.0, 1.0);
+}
+void main() {
+  vec3 d = normalize(uF + uR * vP.x + uU * vP.y);
+  vec3 c;
+  if (d.z < -0.0003) {
+    float t = uZ / -d.z, far = smoothstep(150.0, 6000.0, t);
+    vec2 g = d.xy * t;
+    vec4 a1 = texture2D(uN, uO1 + uM1 * g), a2 = texture2D(uN, uO2 + uM2 * g), a3 = texture2D(uN, uO3 + uM3 * g), a4 = texture2D(uN, uO4 + uM4 * g), a5 = texture2D(uN, uO5 + uM5 * g);
+    float k1 = exp(-t / 1500.0), k2 = exp(-t / 620.0), k3 = exp(-t / 210.0);
+    vec2 s = ((a1.zw - 0.5) * 1.2 * k1 + (a2.zw - 0.5) * 0.85 * k2 + (a3.zw - 0.5) * 0.55 * k3 + (a4.zw - 0.5) * 0.22 + (a5.zw - 0.5) * 0.16) * uSea;
+    vec3 n = normalize(vec3(-s, 1.0));
+    vec3 r = reflect(d, n);
+    float up = max(dot(-d, n), 0.0), fr = 0.02 + 0.80 * pow(1.0 - up, 5.0);
+    fr *= mix(1.0, 0.72, far);
+    vec3 rr = normalize(vec3(r.xy, abs(r.z) + 0.10 + 0.10 * far));
+    vec3 body = mix(vec3(0.020, 0.115, 0.160), vec3(0.035, 0.200, 0.235), clamp(0.5 + (s.x + s.y) * 0.9 + (a4.x - 0.5) * 0.35 + (a5.y - 0.5) * 0.55, 0.0, 1.0)) * (0.55 + 0.9 * uHor.g);
+    c = mix(body, skyCol(rr), fr);
+    float gl0 = max(dot(normalize(vec3(r.xy, abs(r.z))), uSun), 0.0);
+    c += uSunCol * (pow(gl0, 380.0) * 2.2 * (1.0 - far) + pow(gl0, 46.0) * 0.30 * (0.3 + far) * (0.4 + 1.2 * mix(a5.x, a2.x, k2)));
+    float cap = smoothstep(0.62 - 0.14 * uSea, 0.80 - 0.14 * uSea, a4.x * 0.40 + a1.y * 0.50 + a5.x * 0.26) * exp(-t / 1700.0);
+    float w = cap * 0.9 * mix(0.5, a2.y, k2);
+    if (uOn.x > 0.5) w = max(w, wake(g, uShip[0], a3.x * 0.6 + a2.y * 0.5, a1.x));
+    if (uOn.y > 0.5) w = max(w, wake(g, uShip[1], a3.x * 0.6 + a2.y * 0.5, a1.x));
+    c = mix(c, vec3(0.82, 0.88, 0.90) * (0.45 + 0.62 * uHor.g), clamp(w, 0.0, 0.92));
+    c = mix(c, uHor, 1.0 - exp(-t * uHaze));
+  } else {
+    c = skyCol(d);
+    float s = dot(d, uSun);
+    c += uSunCol * smoothstep(0.99985, 0.99995, s) * 3.0;
+  }
+  float k = (uCloudZ - uZ) / d.z;
+  if (k > 0.0 && k < 120000.0) {
+    vec2 g = d.xy * k;
+    float n = texture2D(uN, uC1 + g / 14000.0).x * 0.62 + texture2D(uN, uC2 + g / 4700.0).y * 0.28 + texture2D(uN, uC3 + g / 1300.0).x * 0.12;
+    float a = smoothstep(uCover, uCover + 0.22, n) * exp(-k / 42000.0);
+    vec3 cc = mix(vec3(1.0, 0.99, 0.97), vec3(0.66, 0.71, 0.77), smoothstep(uCover + 0.08, uCover + 0.36, n)) * (0.35 + 0.72 * uHor.g) + uSunCol * 0.06;
+    c = mix(c, cc, a * 0.88);
+  }
+  gl_FragColor = vec4(c, 1.0);
+}`;
+  // One material for everything solid. Colours of 2 and over glow by themselves; a texture coordinate below zero means none.
+  const MESH_V = `attribute vec3 aP, aN, aC; attribute vec2 aT;
+uniform mat4 uM, uVP; varying vec3 vN, vC, vW; varying vec2 vT;
+void main() { vec4 w = uM * vec4(aP, 1.0); vW = w.xyz; vN = (uM * vec4(aN, 0.0)).xyz; vC = aC; vT = aT; gl_Position = uVP * w; }`;
+  const MESH_F = LIGHT + `
+varying vec3 vN, vC, vW; varying vec2 vT;
+uniform float uZ, uFloor, uHaze, uGloss, uAlpha;
+uniform sampler2D uTex, uN;
+void main() {
+  if (vW.z + uZ < uFloor) discard;
+  vec3 n = normalize(vN), v = normalize(vW);
+  if (dot(n, v) > 0.0) n = -n;
+  float glow = step(1.99, max(vC.r, max(vC.g, vC.b)));
+  vec3 base = (vC - glow * 2.0) * mix(vec3(1.0), texture2D(uTex, max(vT, 0.0)).rgb, step(0.0, vT.x));
+  base *= mix(1.0, 0.86 + 0.28 * texture2D(uN, vT * vec2(41.0, 12.5)).x, step(0.0, vT.x) * (1.0 - glow));
+  float dif = max(dot(n, uSun), 0.0);
+  vec3 c = base * (uSunCol * dif * 0.92 + mix(vec3(0.17, 0.20, 0.22), uHor * 0.62, 0.5 + 0.5 * n.z));
+  c += uSunCol * pow(max(dot(reflect(v, n), uSun), 0.0), 36.0) * uGloss;
+  c = mix(c, base, glow);
+  c = mix(c, uHor, 1.0 - exp(-length(vW) * uHaze));
+  gl_FragColor = vec4(c, uAlpha);
+}`;
+  // Smoke, fire, foam, lights and tracers: soft quads with premultiplied colour, so alpha 0 adds light and alpha 1 covers.
+  const SPR_V = `attribute vec3 aP; attribute vec3 aT; attribute vec4 aC; uniform mat4 uVP; varying vec3 vT; varying vec4 vC;
+void main() { vT = aT; vC = aC; gl_Position = uVP * vec4(aP, 1.0); }`;
+  const SPR_F = `precision highp float; varying vec3 vT; varying vec4 vC; uniform sampler2D uN;
+void main() {
+  float r = length(vT.xy), a = 1.0 - smoothstep(0.25, 1.0, r);
+  if (vT.z > 0.5) { float n = texture2D(uN, vT.xy * 0.16 + vec2(vT.z * 0.37, vT.z * 0.11)).x; a *= smoothstep(0.22, 0.66, n + (1.0 - r) * 0.42); }
+  gl_FragColor = vC * a;
+}`;
+
+  function program(vs, fs, attrs) {
+    const make = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error('shader: ' + gl.getShaderInfoLog(s));
+      return s;
+    };
+    const p = gl.createProgram(), u = {};
+    gl.attachShader(p, make(gl.VERTEX_SHADER, vs)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs));
+    attrs.forEach((a, i) => gl.bindAttribLocation(p, i, a));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error('program: ' + gl.getProgramInfoLog(p));
+    for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < n; i++) { const k = gl.getActiveUniform(p, i).name; u[k.replace('[0]', '')] = gl.getUniformLocation(p, k); }
+    return { p, u };
+  }
+  function texture(source, opt) {
+    const t = gl.createTexture(), o = opt || {}, mip = o.mip !== false;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    if (source.data) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.data);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, o.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+    if (aniso && mip) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return t;
+  }
+
+  // ----- a tile of noise (red, green) and of wave slopes (blue, alpha) that repeats without seams -----
+  function seaTile() {
+    const n = 256, d = new Uint8Array(n * n * 4); let seed = 20261;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const layer = cells => { const g = new Float32Array(cells * cells); for (let i = 0; i < g.length; i++) g[i] = rnd(); return (x, y) => {
+      const u = x / n * cells, v = y / n * cells, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b), at = (k, l) => g[(l % cells) * cells + (k % cells)];
+      return (at(i, j) * (1 - p) + at(i + 1, j) * p) * (1 - q) + (at(i, j + 1) * (1 - p) + at(i + 1, j + 1) * p) * q; }; };
+    const A = [layer(6), layer(13), layer(27), layer(55)], B = [layer(9), layer(19), layer(41), layer(83)], waves = [];
+    for (let i = 0; i < 34; i++) { const k = 3 + Math.floor(Math.pow(rnd(), 1.6) * 34), dir = 0.6 + (rnd() - 0.5) * 2.3, kx = Math.round(Math.cos(dir) * k), ky = Math.round(Math.sin(dir) * k); if (kx || ky) waves.push([kx, ky, rnd() * 6.283, 1 / Math.pow(Math.hypot(kx, ky), 0.85)]); }
+    const sx = new Float32Array(n * n), sy = new Float32Array(n * n); let most = 0;
+    for (const [kx, ky, ph, amp] of waves) {
+      const l = Math.hypot(kx, ky), ax = amp * kx / l, ay = amp * ky / l;
+      for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) { const c = Math.cos((kx * x + ky * y) * 6.283185 / n + ph); sx[o] += ax * c; sy[o] += ay * c; }
+    }
+    for (let o = 0; o < sx.length; o++) most = Math.max(most, Math.abs(sx[o]), Math.abs(sy[o]));
+    for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o++) {
+      const mix = L => L[0](x, y) * 0.5 + L[1](x, y) * 0.27 + L[2](x, y) * 0.15 + L[3](x, y) * 0.08;
+      d[o * 4] = clamp(mix(A) * 300 - 22, 0, 255); d[o * 4 + 1] = clamp(mix(B) * 300 - 22, 0, 255);
+      d[o * 4 + 2] = 127.5 + 127 * sx[o] / most; d[o * 4 + 3] = 127.5 + 127 * sy[o] / most;
+    }
+    return { width: n, height: n, data: d };
+  }
+
+  // ----- flight deck paint, drawn in metres: s forward from the stern, w to starboard -----
+  const DW0 = -57, DWS = 98;
+  function deckPaint(look) {
+    const k = small ? 0.5 : 1, c = document.createElement('canvas'); c.width = 2048 * k; c.height = 1024 * k;
+    const g = c.getContext('2d'), kx = c.width / DECK.len, ky = c.height / DWS; let seed = look.seed;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const metres = () => g.setTransform(kx, 0, 0, ky, 0, -DW0 * ky);
+    const landing = () => { metres(); g.translate(LAND.s0, LAND.w0); g.rotate(-ANGLE); };
+    metres();
+    g.fillStyle = look.deck; g.fillRect(0, DW0, DECK.len, DWS);
+    for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(0,0,0,.045)' : 'rgba(255,255,255,.03)'; g.fillRect(rnd() * 320, DW0 + rnd() * DWS, 2 + rnd() * 14, 1 + rnd() * 5); }
+    for (let i = 0; i < 26; i++) { const x = rnd() * 320, y = DW0 + 15 + rnd() * 75, r = 1.5 + rnd() * 4; const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, 'rgba(10,10,10,.28)'); q.addColorStop(1, 'rgba(10,10,10,0)'); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+    // lifts and blast deflectors
+    g.lineWidth = 0.25; g.strokeStyle = 'rgba(12,14,14,.7)';
+    for (const [s0, s1, w0, w1] of [[60, 84, 20, 36], [158, 182, 22, 38], [196, 218, 20, 35], [60, 82, -30, -18]]) { g.strokeRect(s0, w0, s1 - s0, w1 - w0); g.fillStyle = 'rgba(0,0,0,.05)'; g.fillRect(s0, w0, s1 - s0, w1 - w0); }
+    // the landing area
+    landing();
+    g.fillStyle = 'rgba(0,0,0,.13)'; g.fillRect(-2, -15, LAND.len + 6, 30);
+    for (let i = 0; i < 240; i++) { const side = rnd() < 0.5 ? -1.55 : 1.55, l = 46 + rnd() * rnd() * 120, y = side + (rnd() - 0.5) * 5; g.fillStyle = 'rgba(8,8,8,' + (0.05 + rnd() * 0.12) + ')'; g.fillRect(l, y, 6 + rnd() * 26, 0.3); }
+    g.fillStyle = look.line;
+    g.fillRect(-2, -15.3, LAND.len + 5, 0.6); g.fillRect(-2, 14.7, LAND.len + 5, 0.6);
+    for (let l = 0; l < LAND.len; l += 12) g.fillRect(l, -0.45, 7.5, 0.9);
+    g.fillStyle = look.accent; for (let l = 0; l < LAND.len; l += 12) { g.fillRect(l, -0.95, 7.5, 0.28); g.fillRect(l, 0.67, 7.5, 0.28); }
+    for (let l = 0; l < 215; l += 5) { g.fillStyle = l % 10 ? '#d8d4c6' : '#b3372a'; g.fillRect(l, 16.6, 5, 0.55); }
+    for (const l of WIRES) { g.fillStyle = 'rgba(210,214,208,.35)'; g.fillRect(l - 0.22, -17, 0.12, 34); g.fillStyle = '#0d0f0f'; g.fillRect(l - 0.1, -17, 0.24, 34); for (const y of [-17.6, 17]) g.fillRect(l - 0.8, y, 1.6, 0.8); }
+    // waist catapults share the angled deck
+    for (const y of [-9.5, 3.5]) { g.fillStyle = 'rgba(16,18,18,.85)'; g.fillRect(140, y - 0.45, 94, 0.9); g.fillStyle = 'rgba(150,154,150,.7)'; g.fillRect(140, y - 0.07, 94, 0.14); }
+    // bow catapults
+    metres();
+    for (const w of [CAT.w, -9]) {
+      g.fillStyle = 'rgba(16,18,18,.88)'; g.fillRect(CAT.s - 8, w - 0.55, CAT.end - CAT.s + 14, 1.1);
+      g.fillStyle = 'rgba(160,164,160,.75)'; g.fillRect(CAT.s - 8, w - 0.08, CAT.end - CAT.s + 14, 0.16);
+      g.fillStyle = look.line; for (let s = CAT.s - 24; s < CAT.end; s += 9) { g.fillRect(s, w - 2.2, 4.5, 0.2); g.fillRect(s, w + 2, 4.5, 0.2); }
+      g.strokeStyle = 'rgba(12,14,14,.8)'; g.lineWidth = 0.3; g.strokeRect(CAT.s - 26, w - 6, 6, 12); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(CAT.s - 26, w - 6, 6, 12);
+    }
+    g.fillStyle = look.accent; for (let s = 150; s < CAT.s - 26; s += 8) { const w = CAT.w - 6 + 6 * clamp((s - 150) / 40, 0, 1); g.fillRect(s, w - 0.15, 5, 0.3); }
+    // edge line, stern ramp, ship number across the bow
+    g.beginPath(); DECK.poly.forEach((q, i) => (i ? g.lineTo : g.moveTo).call(g, 160 + (q[0] - 160) * 0.985, 1 + (q[1] - 1) * 0.955)); g.closePath();
+    g.strokeStyle = look.line; g.lineWidth = 0.35; g.setLineDash([3, 2]); g.stroke(); g.setLineDash([]);
+    for (let w = -20; w < 20; w += 4) { g.fillStyle = (w / 4) % 2 ? look.line : look.accent; g.fillRect(0, w, 1.6, 4); }
+    g.save(); g.translate(296, 0); g.rotate(-Math.PI / 2); g.fillStyle = look.line; g.font = '700 17px "Saira Stencil One", "Arial Narrow", Impact, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.globalAlpha = 0.85; g.fillText(look.number, 0, 0); g.restore();
+    // shade under the island and the parked aircraft
+    const shade = (pts, a) => { g.beginPath(); pts.forEach((q, i) => (i ? g.lineTo : g.moveTo).call(g, q[0], q[1])); g.closePath(); g.fillStyle = 'rgba(0,0,0,' + a + ')'; g.fill(); };
+    shade([[ISLAND.s0, ISLAND.w0], [ISLAND.s0, ISLAND.w1], [ISLAND.s1, ISLAND.w1], [ISLAND.s1 + 16, ISLAND.w1 + 6], [ISLAND.s1 + 16, ISLAND.w0 + 6], [ISLAND.s1, ISLAND.w0 - 0.6]], 0.4);
+    for (const q of PARKED) { const e = g.createRadialGradient(q[0] + 1, q[1] + 0.6, 0.5, q[0] + 1, q[1] + 0.6, 7); e.addColorStop(0, 'rgba(0,0,0,.45)'); e.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = e; g.fillRect(q[0] - 8, q[1] - 8, 18, 18); }
+    // the number for the side of the island lives in a corner of the picture that the deck never shows
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = look.island; g.fillRect(c.width * 0.8, 0, c.width * 0.2, c.height * 0.2);
+    g.fillStyle = look.line; g.font = `400 ${c.height * 0.17}px "Saira Stencil One", "Arial Narrow", Impact, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(look.number, c.width * 0.9, c.height * 0.108);
+    return c;
+  }
+  const LOOKS = {
+    own: { seed: 71, deck: '#50565a', line: '#dcd9cc', accent: '#c9a13b', number: '31', hull: [0.40, 0.44, 0.47], side: [0.46, 0.50, 0.53], island: '#7c8488', isl: [0.50, 0.54, 0.56], jets: [0.55, 0.59, 0.62] },
+    foe: { seed: 911, deck: '#5a4d48', line: '#cfc6b4', accent: '#a83a2a', number: '64', hull: [0.36, 0.31, 0.30], side: [0.42, 0.36, 0.34], island: '#6d5f5a', isl: [0.45, 0.38, 0.36], jets: [0.46, 0.37, 0.33] }
+  };
+
+  // ----- model building: lists of triangles with a colour and a normal per corner -----
+  class Mesh {
+    constructor() { this.v = []; this.map = null; }
+    tri(a, b, c, col, ta, tb, tc) {
+      if (this.map) { a = this.map(a); b = this.map(b); c = this.map(c); }
+      const n = unit(cross([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]));
+      const put = (p, t) => this.v.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], t ? t[0] : -1, t ? t[1] : -1);
+      put(a, ta); put(b, tb); put(c, tc);
+    }
+    quad(a, b, c, d, col, t) { this.tri(a, b, c, col, t && t[0], t && t[1], t && t[2]); this.tri(a, c, d, col, t && t[0], t && t[2], t && t[3]); }
+    box(x0, x1, y0, y1, z0, z1, col, top) {
+      const q = (x, y, z) => [x, y, z];
+      this.quad(q(x0, y0, z0), q(x1, y0, z0), q(x1, y0, z1), q(x0, y0, z1), col); this.quad(q(x0, y1, z0), q(x1, y1, z0), q(x1, y1, z1), q(x0, y1, z1), col);
+      this.quad(q(x0, y0, z0), q(x0, y1, z0), q(x0, y1, z1), q(x0, y0, z1), col); this.quad(q(x1, y0, z0), q(x1, y1, z0), q(x1, y1, z1), q(x1, y0, z1), col);
+      this.quad(q(x0, y0, z1), q(x1, y0, z1), q(x1, y1, z1), q(x0, y1, z1), top || col); this.quad(q(x0, y0, z0), q(x1, y0, z0), q(x1, y1, z0), q(x0, y1, z0), col);
+    }
+    // A square bar between two points.
+    bar(a, b, r, col) {
+      const f = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), s = unit(cross(f, Math.abs(f[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1])), t = cross(f, s);
+      const at = (p, i) => { const x = i === 0 || i === 3 ? -r : r, y = i < 2 ? -r : r; return [p[0] + s[0] * x + t[0] * y, p[1] + s[1] * x + t[1] * y, p[2] + s[2] * x + t[2] * y]; };
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(at(a, i), at(a, j), at(b, j), at(b, i), col); }
+      this.quad(at(a, 0), at(a, 1), at(a, 2), at(a, 3), col); this.quad(at(b, 0), at(b, 1), at(b, 2), at(b, 3), col);
+    }
+    // A skin stretched over rings of equal length.
+    loft(rings, col, close) {
+      for (let i = 1; i < rings.length; i++) { const A = rings[i - 1], B = rings[i], n = A.length; for (let j = 0; j < (close === false ? n - 1 : n); j++) { const k = (j + 1) % n; this.quad(A[j], A[k], B[k], B[j], typeof col === 'function' ? col(i, j) : col); } }
+    }
+    fan(ring, col) { for (let i = 2; i < ring.length; i++) this.tri(ring[0], ring[i - 1], ring[i], col); }
+    done() { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.v), gl.STATIC_DRAW); return { b, n: this.v.length / 11 }; }
+  }
+  // An oval ring round the long axis of an aircraft: x, half width, top, bottom, and how square its corners are.
+  function oval(x, hw, top, bot, cy, sq, n) {
+    const out = [], N = n || 12, k = sq || 0.9, mid = (top + bot) / 2, h = (top - bot) / 2;
+    for (let i = 0; i < N; i++) { const a = (i + 0.5) / N * 2 * Math.PI, c = Math.cos(a), s = Math.sin(a); out.push([x, (cy || 0) + hw * Math.sign(c) * Math.pow(Math.abs(c), k), mid + h * Math.sign(s) * Math.pow(Math.abs(s), k)]); }
+    return out;
+  }
+  function wheel(m, x, y, z, r, wide) {
+    const ring = d => { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832; o.push([x + r * Math.cos(a), y + d, z + r * Math.sin(a)]); } return o; }, col = [0.07, 0.07, 0.07];
+    m.loft([ring(-wide), ring(wide)], col); m.fan(ring(-wide), [0.22, 0.23, 0.23]); m.fan(ring(wide), [0.22, 0.23, 0.23]);
+  }
+
+  // ----- aircraft, in body axes: forward, right, up from the centre of gravity -----
+  function fighter(m, paint, opt) {
+    const o = opt || {}, dark = paint.map(v => v * 0.72), light = paint.map(v => Math.min(1, v * 1.1)), glass = [0.10, 0.13, 0.15], hot = [0.16, 0.15, 0.14];
+    m.loft([oval(9.3, 0.05, -0.30, -0.40), oval(8.5, 0.27, -0.08, -0.62), oval(7.2, 0.46, 0.18, -0.80), oval(5.6, 0.56, 0.40, -0.92), oval(3.6, 0.66, 0.50, -0.96), oval(1.8, 1.10, 0.54, -0.98, 0, 0.7), oval(-1.5, 1.34, 0.52, -0.94, 0, 0.6), oval(-4.2, 1.26, 0.44, -0.80, 0, 0.6), oval(-6.0, 1.16, 0.30, -0.64, 0, 0.65)], (i, j) => i < 2 ? dark : j > 5 ? light : paint);
+    m.loft([oval(6.7, 0.10, 0.34, 0.20, 0, 1, 8), oval(6.0, 0.34, 0.84, 0.20, 0, 1, 8), oval(5.0, 0.42, 1.16, 0.25, 0, 1, 8), oval(4.0, 0.42, 1.12, 0.28, 0, 1, 8), oval(3.0, 0.34, 0.86, 0.32, 0, 1, 8), oval(1.9, 0.14, 0.60, 0.42, 0, 1, 8)], (i) => i > 4 ? paint : glass);
+    for (const s of [-1, 1]) {
+      const P3 = (x, y, z) => [x, y * s, z];
+      m.box(1.2, 2.3, s * 0.75 - 0.5, s * 0.75 + 0.5, -0.72, 0.12, [0.10, 0.10, 0.10], paint);                          // intakes
+      m.loft([oval(-5.8, 0.50, 0.26, -0.62, s * 0.56, 1), oval(-7.2, 0.40, 0.18, -0.52, s * 0.56, 1)], hot);
+      m.fan(oval(-7.0, 0.38, 0.16, -0.50, s * 0.56, 1), [0.05, 0.05, 0.05]);
+      m.tri(P3(6.0, 0.52, 0.22), P3(1.6, 1.95, 0.16), P3(1.2, 1.1, 0.16), light);                                         // leading-edge extension
+      const tipIn = o.fold ? 3.5 : 5.7;
+      const we = y => 1.7 - (y - 1.3) * 0.5, te = y => -2.7 + (y - 1.3) * 0.12;
+      m.quad(P3(we(1.2), 1.2, 0.16), P3(we(tipIn), tipIn, 0.08), P3(te(tipIn), tipIn, 0.08), P3(te(1.2), 1.2, 0.14), paint);
+      if (o.fold) m.quad(P3(we(3.5), 3.5, 0.08), P3(we(5.7), 3.35, 2.25), P3(te(5.7), 3.35, 2.25), P3(te(3.5), 3.5, 0.08), light);
+      else m.bar(P3(0.6, 5.72, 0.05), P3(-2.6, 5.72, 0.05), 0.09, light);
+      m.quad(P3(-4.4, 1.2, -0.05), P3(-6.4, 3.4, -0.1), P3(-7.5, 3.4, -0.1), P3(-6.6, 1.1, -0.05), light);                   // stabilators
+      m.quad(P3(-2.4, 0.95, 0.42), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-5.9, 0.95, 0.34), paint);                 // canted fins
+      m.quad(P3(-4.75, 1.80, 2.65), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-6.07, 1.80, 2.65), o.badge || dark);
+      if (o.stores) { m.bar(P3(1.6, 3.3, -0.55), P3(-1.4, 3.3, -0.55), 0.2, light); m.bar(P3(0.4, 3.3, -0.4), P3(-0.8, 3.3, 0.05), 0.07, dark); m.bar(P3(1.3, 2.2, -0.62), P3(-1.1, 2.2, -0.62), 0.17, [0.30, 0.34, 0.26]); m.bar(P3(0.4, 2.2, -0.45), P3(-0.6, 2.2, 0.05), 0.07, dark); }
+    }
+    if (o.gear) gearLegs(m);
+  }
+  function gearLegs(m) {
+    const strut = [0.75, 0.76, 0.75];
+    m.bar([5.0, 0, -0.8], [5.0, 0, -1.7], 0.07, strut); m.bar([4.6, 0, -0.85], [5.0, 0, -1.45], 0.04, strut);
+    wheel(m, 5.0, -0.17, -1.72, 0.29, 0.09); wheel(m, 5.0, 0.17, -1.72, 0.29, 0.09);
+    for (const s of [-1, 1]) { m.bar([-0.2, s * 0.95, -0.75], [-0.5, s * 1.42, -1.6], 0.08, strut); m.bar([-0.5, s * 1.42, -1.6], [-0.9, s * 1.0, -0.8], 0.05, strut); wheel(m, -0.5, s * 1.55, -1.55, 0.37, 0.14); }
+  }
+  function bomber(m) {
+    const p = [0.47, 0.35, 0.29], d = [0.33, 0.24, 0.20], red = [0.72, 0.18, 0.12];
+    m.loft([oval(11, 0.1, 0.1, -0.1), oval(9, 0.8, 0.7, -0.7), oval(4, 1.15, 1.05, -1.0), oval(-4, 1.2, 1.1, -1.0), oval(-9, 0.8, 0.9, -0.5), oval(-12, 0.25, 0.7, 0.2)], (i, j) => i === 1 ? [0.14, 0.15, 0.16] : j > 5 ? p : d);
+    for (const s of [-1, 1]) {
+      const q = (x, y, z) => [x, y * s, z];
+      m.quad(q(4.5, 1, 0), q(-3.5, 11.5, 0.5), q(-6, 11.5, 0.5), q(-3.5, 1, 0), p); m.quad(q(-8.6, 0.5, 0.5), q(-11.4, 4.6, 0.7), q(-12.8, 4.6, 0.7), q(-11.6, 0.3, 0.5), p);
+      m.loft([oval(3.4, 0.62, 0.0, -1.2, s * 3.4, 1), oval(-3.4, 0.55, -0.05, -1.1, s * 3.4, 1)], d); m.quad(q(-2.6, 9.4, 0.42), q(-3.5, 11.5, 0.52), q(-6, 11.5, 0.52), q(-5.6, 9.4, 0.42), red);
+    }
+    m.quad([-7.5, 0, 0.8], [-11.6, 0, 4.8], [-13.2, 0, 4.8], [-12.2, 0, 0.6], p); m.quad([-11, 0.03, 4], [-11.6, 0.03, 4.8], [-13.2, 0.03, 4.8], [-13, 0.03, 4], red);
+  }
+
+  // ----- a carrier, in deck coordinates: metres from the stern, metres to starboard, metres above the sea -----
+  function carrier(m, L, own) {
+    const z = DECK.z, uv = (s, w) => [s / DECK.len, (w - DW0) / DWS], edge = [];
+    DECK.poly.forEach((a, i) => { const b = DECK.poly[(i + 1) % DECK.poly.length], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 14)); for (let k = 0; k < n; k++) edge.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]); });
+    const wide = s => 19.5 * Math.pow(clamp((318 - s) / 95, 0, 1), 0.62) * clamp(0.78 + s / 90, 0, 1);
+    const ring = (h, f) => edge.map(q => { const s = 7 + (q[0] / DECK.len) * (h > 6 ? 309 : 302), lim = wide(s) * (h > 6 ? 1 : 0.92); return [q[0] + (s - q[0]) * f, q[1] + (clamp(q[1], -lim, lim) - q[1]) * f, h]; });
+    m.loft([ring(-6, 1), ring(4, 1), ring(12.5, 1), ring(17.4, 0.12), ring(z - 1.1, 0), ring(z, 0)], i => i === 1 ? [0.16, 0.11, 0.10] : i === 2 ? L.hull : i === 3 ? L.side : i === 5 ? [0.16, 0.18, 0.18] : L.hull);
+    // the deck itself, cut into strips so that the light and the picture stay even
+    for (let i = 0; i < edge.length; i++) { const a = edge[i], b = edge[(i + 1) % edge.length], c = [160, 0]; m.tri([a[0], a[1], z], [b[0], b[1], z], [c[0], c[1], z], [1, 1, 1], uv(a[0], a[1]), uv(b[0], b[1]), uv(c[0], c[1])); }
+    // hangar doors and galleries along the sides
+    for (const [s0, s1, side] of [[62, 82, 1], [160, 180, 1], [198, 216, 1], [62, 80, -1]]) { const w = side * 20.2; m.quad([s0, w, 6.5], [s1, w, 6.5], [s1, w, 12.4], [s0, w, 12.4], [0.10, 0.11, 0.11]); }
+    // island
+    const I = ISLAND, g = L.isl, lo = g.map(v => v * 0.86), pane = [0.08, 0.11, 0.13];
+    m.box(I.s0, I.s1, I.w0 + 0.6, I.w1, z, 32, g); m.box(I.s0 + 3, I.s1 - 5, I.w0, I.w1 + 0.4, 32, 38, lo); m.box(I.s0 + 5, I.s1 - 12, I.w0 - 0.7, I.w1 + 0.8, 38, 41.5, g); m.box(I.s0 + 9, I.s1 - 18, I.w0 + 1, I.w1 - 1, 41.5, I.top, lo);
+    for (const h of [39.1, 35.2]) { const e = h > 38 ? 0.72 : 0.03, a = I.s0 + (h > 38 ? 5 : 3), b = I.s1 - (h > 38 ? 12 : 5); m.quad([a + 1, I.w0 - e, h], [b - 1, I.w0 - e, h], [b - 1, I.w0 - e, h + 1.3], [a + 1, I.w0 - e, h + 1.3], pane); m.quad([b + 0.03, I.w0, h], [b + 0.03, I.w1, h], [b + 0.03, I.w1, h + 1.3], [b + 0.03, I.w0, h + 1.3], pane); m.quad([a - 0.03, I.w0, h], [a - 0.03, I.w1, h], [a - 0.03, I.w1, h + 1.3], [a - 0.03, I.w0, h + 1.3], pane); }
+    m.box(I.s1 - 15, I.s1 - 5, I.w0 + 3, I.w1, 38, 47, lo, [0.06, 0.06, 0.06]);
+    m.bar([123, 32, I.top], [123, 32, 70], 0.7, g); m.bar([123, 26, 58], [123, 38, 58], 0.25, g); m.bar([123, 28, 64], [123, 36, 64], 0.2, g); m.box(120.5, 125.5, 29, 35, 52, 53, lo); m.box(127, 128, 28, 36, 47, 51.5, [0.30, 0.32, 0.33]); m.bar([118, 34, 46], [118, 34, 55], 0.2, g);
+    m.quad([I.s0 + 8, I.w0 + 0.55, 22.5], [I.s0 + 24, I.w0 + 0.55, 22.5], [I.s0 + 24, I.w0 + 0.55, 31], [I.s0 + 8, I.w0 + 0.55, 31], [1, 1, 1], [[0.802, 0.196], [0.998, 0.196], [0.998, 0.004], [0.802, 0.004]]);
+    // parked aircraft, wings folded
+    for (const q of PARKED) { const c = Math.cos(q[2]), s = Math.sin(q[2]); m.map = b => [q[0] + b[0] * c - b[1] * s, q[1] + b[0] * s + b[1] * c, z + REST + b[2]]; fighter(m, L.jets, { fold: true, gear: true }); }
+    m.map = null;
+    if (!own) return;
+    // the light on the port edge, the signal officer's platform, and people in coloured jerseys
+    const at = fromLand(LENS.l, LENS.c), box = (s, w, a, b, c0, c1, col) => m.box(s - a, s + a, w - b, w + b, c0, c1, col);
+    box(at.s, at.w, 0.3, 2.6, z + 1.35, z + 1.55, [0.12, 0.13, 0.13]); box(at.s, at.w, 0.35, 0.35, z, z + 2.9, [0.12, 0.13, 0.13]);
+    const lso = fromLand(38, -21); box(lso.s, lso.w, 3, 1.6, z - 1.2, z - 0.9, [0.2, 0.2, 0.2]);
+    const crew = [[CAT.s + 7, CAT.w + 9.5, [0.80, 0.68, 0.12]], [CAT.s - 6, CAT.w + 9, [0.20, 0.48, 0.24]], [CAT.s - 9, CAT.w - 9, [0.20, 0.48, 0.24]], [CAT.s + 26, CAT.w + 11, [0.82, 0.82, 0.78]], [CAT.s - 18, CAT.w + 11, [0.70, 0.18, 0.14]], [lso.s, lso.w, [0.82, 0.82, 0.78], -0.9], [lso.s + 1.6, lso.w + 0.5, [0.82, 0.82, 0.78], -0.9], [158, 24, [0.24, 0.32, 0.62]], [100, 22, [0.45, 0.30, 0.18]], [186, 24, [0.24, 0.32, 0.62]]];
+    for (const [s, w, col, dz] of crew) { const b = z + (dz || 0); box(s, w, 0.13, 0.2, b, b + 0.85, [0.14, 0.15, 0.2]); box(s, w, 0.15, 0.27, b + 0.85, b + 1.45, col); box(s, w, 0.13, 0.13, b + 1.48, b + 1.78, col); }
+  }
+  // The plate that rises behind the plane on the catapult.
+  function deflector(m) { m.quad([CAT.s - 26, CAT.w - 6, DECK.z], [CAT.s - 26, CAT.w + 6, DECK.z], [CAT.s - 22.8, CAT.w + 6, DECK.z + 3.6], [CAT.s - 22.8, CAT.w - 6, DECK.z + 3.6], [0.36, 0.38, 0.38]); }
+
+  // ----- the cockpit, in metres from the pilot's eye: forward, right, up -----
+  const PANEL = { x: 0.64, lean: 0.06 };
+  const SCREENS = { left: [-0.292, -0.118, -0.412, -0.238], centre: [-0.092, 0.092, -0.470, -0.286], right: [0.118, 0.292, -0.412, -0.238], strip: [-0.092, 0.092, -0.270, -0.214] };
+  function cockpit(m) {
+    const black = [0.080, 0.084, 0.084], grey = [0.21, 0.225, 0.225], edge = [0.30, 0.31, 0.31], trim = [0.115, 0.12, 0.12];
+    const px = z => PANEL.x - PANEL.lean * (z + 0.2) / 0.25;
+    // glare shield, curved from side to side
+    const arc = (x, r, h, n) => { const o = []; for (let i = 0; i <= 14; i++) { const t = i / 14 * 2 - 1; o.push([x - n * t * t, r * t, h - 0.055 * t * t * t * t]); } return o; };
+    m.loft([arc(1.45, 0.30, -0.365, 0.12), arc(1.20, 0.37, -0.290, 0.12), arc(0.92, 0.42, -0.226, 0.10), arc(0.60, 0.44, -0.182, 0.06)], black, false);
+    m.loft([arc(0.60, 0.44, -0.182, 0.06), arc(0.615, 0.44, -0.197, 0.06)], edge, false);
+    // panel and its three screens
+    m.quad([px(-0.19), -0.46, -0.19], [px(-0.19), 0.46, -0.19], [px(-0.62), 0.46, -0.62], [px(-0.62), -0.46, -0.62], grey);
+    const UV = { left: [0, 0, 1 / 3, 0.6640625], centre: [1 / 3, 0, 2 / 3, 0.6640625], right: [2 / 3, 0, 1, 0.6640625], strip: [0, 0.6640625, 573 / 1024, 1] };
+    for (const k in SCREENS) {
+      const [a, b, z0, z1] = SCREENS[k], t = UV[k], e = 0.0125;
+      if (k !== 'strip') { m.quad([px(z1 + e) - 0.006, a - e, z1 + e], [px(z1 + e) - 0.006, b + e, z1 + e], [px(z0 - e) - 0.006, b + e, z0 - e], [px(z0 - e) - 0.006, a - e, z0 - e], trim); for (let i = 0; i < 5; i++) { const y = a + (b - a) * (i + 0.5) / 5, h = z0 + (z1 - z0) * (i + 0.5) / 5; for (const q of [[y, z1 + e * 0.55], [y, z0 - e * 0.55], [a - e * 0.55, h], [b + e * 0.55, h]]) m.quad([px(q[1]) - 0.009, q[0] - 0.005, q[1] - 0.0035], [px(q[1]) - 0.009, q[0] + 0.005, q[1] - 0.0035], [px(q[1]) - 0.009, q[0] + 0.005, q[1] + 0.0035], [px(q[1]) - 0.009, q[0] - 0.005, q[1] + 0.0035], edge); } }
+      m.quad([px(z1) - 0.008, a, z1], [px(z1) - 0.008, b, z1], [px(z0) - 0.008, b, z0], [px(z0) - 0.008, a, z0], [3, 3, 3], [[t[0], t[1]], [t[2], t[1]], [t[2], t[3]], [t[0], t[3]]]);
+    }
+    // canopy bow and rails
+    const bow = (x, r, w) => { const o = []; for (let i = 0; i <= 22; i++) { const t = -1.95 + 3.9 * i / 22; o.push([x + 0.10 * Math.cos(t) - 0.03, (r + w) * Math.sin(t) * 1.02, (r + w) * Math.cos(t) - 0.02]); } return o; };
+    m.loft([bow(0.40, 0.43, 0), bow(0.40, 0.43, 0.045)], [0.10, 0.105, 0.105], false); m.loft([bow(0.40, 0.43, 0), bow(0.47, 0.44, 0.002)], edge, false);
+    for (const s of [-1, 1]) {
+      m.quad([0.75, s * 0.43, -0.20], [-0.9, s * 0.47, -0.17], [-0.9, s * 0.62, -0.19], [0.75, s * 0.58, -0.24], black);
+      m.quad([0.62, s * 0.43, -0.20], [-0.9, s * 0.47, -0.17], [-0.9, s * 0.47, -0.62], [0.62, s * 0.46, -0.62], grey);
+      m.quad([0.55, s * 0.24, -0.60], [-0.6, s * 0.24, -0.60], [-0.6, s * 0.47, -0.60], [0.55, s * 0.47, -0.60], trim);
+      // rows of switches on the side consoles, and dials at the foot of the panel
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const x = 0.42 - i * 0.09, y = s * (0.29 + j * 0.06); m.box(x - 0.034, x + 0.034, y - 0.024, y + 0.024, -0.60, -0.596, grey); if ((i + j) % 3) m.box(x - 0.006, x + 0.006, y - 0.004, y + 0.004, -0.596, -0.575, edge); else m.box(x - 0.012, x + 0.012, y - 0.012, y + 0.012, -0.596, -0.582, black); }
+      for (const [y, z] of [[0.345, -0.27], [0.345, -0.34], [0.345, -0.41], [0.16, -0.475], [0.235, -0.475], [0.31, -0.475]]) { const ring = (r, d) => { const o = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; o.push([px(z + r * Math.sin(a)) - d, s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; }; m.fan(ring(0.027, 0.004), edge); m.fan(ring(0.023, 0.006), [0.03, 0.035, 0.035]); const h = 0.6 + z * 9 + s; m.bar([px(z) - 0.008, s * y, z], [px(z) - 0.008, s * y + 0.018 * Math.sin(h), z + 0.018 * Math.cos(h)], 0.0012, [0.85, 0.87, 0.80]); }
+    }
+    // footwell, floor and the pilot's own legs
+    m.quad([px(-0.62), -0.62, -0.62], [px(-0.62), 0.62, -0.62], [0.78, 0.62, -1.05], [0.78, -0.62, -1.05], trim); m.quad([0.78, -0.62, -1.05], [0.78, 0.62, -1.05], [-0.9, 0.62, -1.05], [-0.9, -0.62, -1.05], black);
+    for (const s of [-1, 1]) {
+      m.quad([0.72, s * 0.24, -0.60], [-0.9, s * 0.24, -0.60], [-0.9, s * 0.24, -1.05], [0.72, s * 0.24, -1.05], black);
+      const suit = [0.20, 0.24, 0.17], leg = (x, y, z, r) => { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832; o.push([x + r * 0.3 * Math.sin(a), s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; };
+      m.loft([leg(-0.25, 0.10, -0.62, 0.085), leg(0.10, 0.125, -0.60, 0.080), leg(0.34, 0.145, -0.60, 0.066), leg(0.40, 0.147, -0.63, 0.060)], suit); m.loft([leg(0.40, 0.147, -0.64, 0.058), leg(0.56, 0.150, -0.86, 0.050), leg(0.62, 0.150, -0.98, 0.055)], suit); m.box(0.55, 0.70, s * 0.150 - 0.045, s * 0.150 + 0.045, -1.04, -0.95, [0.05, 0.05, 0.05]);
+    }
+    // posts of the combining glass
+    for (const s of [-1, 1]) { m.bar([0.56, s * 0.142, -0.175], [0.50, s * 0.142, 0.088], 0.0035, edge); }
+    m.bar([0.50, -0.142, 0.088], [0.50, 0.142, 0.088], 0.0022, edge);
+  }
+  function stickMesh(m) { m.bar([0, 0, -0.30], [0.02, 0, 0], 0.016, [0.1, 0.1, 0.1]); m.box(-0.015, 0.045, -0.022, 0.022, 0, 0.10, [0.13, 0.13, 0.13]); m.box(0.02, 0.05, -0.008, 0.008, 0.075, 0.09, [0.62, 0.12, 0.08]); }
+  function leverMesh(m) { m.box(-0.03, 0.03, -0.05, 0.05, 0, 0.075, [0.12, 0.12, 0.12]); m.bar([0, 0, 0], [0, 0, -0.08], 0.012, [0.3, 0.3, 0.3]); }
+
+  // ----- matrices, column by column as the card wants them -----
+  function perspective(cam, near, far) {
+    const F = cam.F, a = (far + near) / (far - near), b = -2 * far * near / (far - near), x = 2 * F / W, y = 2 * F / H, ox = 2 * cam.cx / W - 1, oy = 1 - 2 * cam.cy / H, { f, r, u } = cam;
+    const col = i => [x * r[i] + ox * f[i], y * u[i] + oy * f[i], a * f[i], f[i]];
+    return new Float32Array([...col(0), ...col(1), ...col(2), 0, 0, b, 0]);
+  }
+  const bodyMatrix = (f, r, u, x, y, z) => new Float32Array([f[0], f[1], f[2], 0, r[0], r[1], r[2], 0, u[0], u[1], u[2], 0, x, y, z, 1]);
+  function shipMatrix(c, sw, cam, drop) {
+    const sh = Math.sin(c.hdg), ch = Math.cos(c.hdg), a = DECK.len / 2, pit = sw ? sw.pitch : drop * 0.0012, rol = sw ? sw.roll : drop * 0.004;
+    return new Float32Array([sh, ch, pit, 0, ch, -sh, -rol, 0, 0, 0, 1, 0, c.x - sh * a - cam.x, c.y - ch * a - cam.y, (sw ? sw.heave : 0) - a * pit - drop - cam.z, 1]);
+  }
+
+  // ----- set-up -----
+  function init(canvas, opt) {
+    small = !!(opt && opt.small);
+    gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) || canvas.getContext('experimental-webgl');
+    if (!gl) return false;
+    aniso = gl.getExtension('EXT_texture_filter_anisotropic');
+    P.sky = program(SKY_V, SKY_F, ['aP']); P.mesh = program(MESH_V, MESH_F, ['aP', 'aN', 'aC', 'aT']); P.spr = program(SPR_V, SPR_F, ['aP', 'aT', 'aC']);
+    T.noise = texture(seaTile(), { repeat: true }); T.own = texture(deckPaint(LOOKS.own)); T.foe = texture(deckPaint(LOOKS.foe));
+    T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
+    const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
+    build('own', m => carrier(m, LOOKS.own, true)); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
+    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, badge: [0.79, 0.63, 0.23] })); build('legs', gearLegs); build('bomber', bomber);
+    build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh);
+    M.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    M.dyn = gl.createBuffer();
+    return true;
+  }
+  // Setting a canvas's size wipes it, so a new size waits until the next picture is about to be drawn: otherwise one frame would show black.
+  let want = null;
+  function size(w, h, cw, ch) { W = w; H = h; want = [cw, ch]; }
+  // Waits until the graphics chip has finished what it was given, to know how long that takes.
+  const one = new Uint8Array(4);
+  function finish() { if (gl && !gl.isContextLost()) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); }
+  // The paint uses a web font: draw it again once the font is there.
+  function repaint() { if (!gl || gl.isContextLost()) return; for (const k of ['own', 'foe']) { gl.deleteTexture(T[k]); T[k] = texture(deckPaint(LOOKS[k])); } }
+  function panel(canvas) {
+    if (!T.panel) { T.panel = texture(canvas, { mip: false }); return; }
+    gl.bindTexture(gl.TEXTURE_2D, T.panel); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  }
+
+  // ----- light: a clear noon that turns hazier and lower as the campaign goes on -----
+  function daylight(wave) {
+    const k = [0, 0.28, 0.62, 0.85][((wave || 1) - 1) % 4], mix = (a, b) => a.map((v, i) => v + (b[i] - v) * k), el = 0.80 - 0.62 * k;
+    return { el, hor: mix([0.70, 0.80, 0.87], [0.90, 0.72, 0.55]), zen: mix([0.13, 0.31, 0.58], [0.20, 0.28, 0.46]), sun: mix([1.0, 0.96, 0.88], [1.0, 0.70, 0.42]), haze: 1 / (34000 - 14000 * k), cover: 0.60 - 0.10 * k };
+  }
+  function lights(u, L, sun) { gl.uniform3fv(u.uSun, sun); gl.uniform3fv(u.uHor, L.hor); gl.uniform3fv(u.uZen, L.zen); gl.uniform3fv(u.uSunCol, L.sun); }
+  const enable = n => { for (let i = 0; i < 4; i++) if (i < n) gl.enableVertexAttribArray(i); else gl.disableVertexAttribArray(i); };
+  function drawMesh(m, mat, tex) {
+    gl.uniformMatrix4fv(P.mesh.u.uM, false, mat);
+    gl.bindTexture(gl.TEXTURE_2D, tex || T.white);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.b);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 44, 12); gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 44, 24); gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 44, 36);
+    gl.drawArrays(gl.TRIANGLES, 0, m.n);
+  }
+
+  // ----- soft quads, collected during the frame and drawn in one go -----
+  let sprites = [];
+  // kind: 0 a round glow, anything above 0.5 a ragged puff that uses the number as its own pattern. colour is premultiplied.
+  const sprite = (x, y, z, r, col, kind) => sprites.push({ x, y, z, r, col, kind: kind || 0, to: null });
+  // A dark patch lying on the deck or the water under an aircraft: centre, half length along the nose, half width.
+  const shadow = (x, y, z, f, long, wide, dark) => { const n = Math.hypot(f[0], f[1]) || 1; sprites.push({ x, y, z, r: 1, col: [0, 0, 0, dark], kind: 0, to: null, ax: [f[0] / n * long, f[1] / n * long, 0], ay: [f[1] / n * wide, -f[0] / n * wide, 0] }); };
+  const streak = (a, b, r, col) => sprites.push({ x: a[0], y: a[1], z: a[2], r, col, kind: 0, to: b });
+  function flushSprites(cam) {
+    if (!sprites.length) return;
+    const list = sprites.map(s => ({ s, d: (s.x - cam.x) * cam.f[0] + (s.y - cam.y) * cam.f[1] + (s.z - cam.z) * cam.f[2] })).filter(q => q.d > -200).sort((a, b) => b.d - a.d), v = new Float32Array(list.length * 60); let o = 0;
+    for (const { s } of list) {
+      const A = [s.x - cam.x, s.y - cam.y, s.z - cam.z]; let ax, ay, B = A;
+      if (s.to) { B = [s.to[0] - cam.x, s.to[1] - cam.y, s.to[2] - cam.z]; const n = unit(cross([B[0] - A[0], B[1] - A[1], B[2] - A[2]], A)); ax = [0, 0, 0]; ay = [n[0] * s.r, n[1] * s.r, n[2] * s.r]; }
+      else if (s.ax) { ax = s.ax; ay = s.ay; }
+      else { ax = cam.r.map(q => q * s.r); ay = cam.u.map(q => q * s.r); }
+      const corner = (P0, i, j) => { const l = s.to ? 0 : i; v[o++] = P0[0] + ax[0] * i + ay[0] * j; v[o++] = P0[1] + ax[1] * i + ay[1] * j; v[o++] = P0[2] + ax[2] * i + ay[2] * j; v[o++] = l; v[o++] = j; v[o++] = s.kind; for (let c = 0; c < 4; c++) v[o++] = s.col[c]; };
+      corner(A, -1, -1); corner(B, 1, -1); corner(B, 1, 1); corner(A, -1, -1); corner(B, 1, 1); corner(A, -1, 1);
+    }
+    gl.useProgram(P.spr.p); gl.uniformMatrix4fv(P.spr.u.uVP, false, cam.vp); gl.bindTexture(gl.TEXTURE_2D, T.noise);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    enable(3); gl.bindBuffer(gl.ARRAY_BUFFER, M.dyn); gl.bufferData(gl.ARRAY_BUFFER, v.subarray(0, o), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24);
+    gl.drawArrays(gl.TRIANGLES, 0, o / 10);
+    gl.disable(gl.BLEND); gl.depthMask(true); sprites = [];
+  }
+
+  // ----- one frame. scene: { cam, t, own, foe, foes, sw, plane, out, sea, wave, inside, head, jbd } -----
+  const spin = (a, l) => new Float32Array([Math.cos(a) / l, -Math.sin(a) / l, Math.sin(a) / l, Math.cos(a) / l]);
+  const LAYERS = [[0.35, 104, 4.2], [1.62, 33, -2.6], [-0.75, 11.5, 1.7], [0.9, 433, 1.2], [2.3, 1870, 0.8]].map(([a, l, v]) => ({ a, l, v, m: spin(a, l) }));
+  function render(sc) {
+    const cam = sc.cam, L = daylight(sc.wave), az = sc.own.hdg + 3.72, sun = [Math.sin(az) * Math.cos(L.el), Math.cos(az) * Math.cos(L.el), Math.sin(L.el)];
+    if (want) { const c = gl.canvas; if (c.width !== want[0]) c.width = want[0]; if (c.height !== want[1]) c.height = want[1]; want = null; }
+    gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    cam.vp = perspective(cam, 1.2, 60000);
+    gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
+
+    // sky and sea in one pass over every pixel
+    const s = P.sky, u = s.u; gl.disable(gl.DEPTH_TEST); gl.useProgram(s.p); lights(u, L, sun);
+    gl.uniform4f(u.uView, W / cam.F, H / cam.F, cam.cx / cam.F, (H - cam.cy) / cam.F);
+    gl.uniform3fv(u.uF, cam.f); gl.uniform3fv(u.uR, cam.r); gl.uniform3fv(u.uU, cam.u);
+    gl.uniform1f(u.uZ, Math.max(0.6, cam.z)); gl.uniform1f(u.uHaze, L.haze); gl.uniform1f(u.uSea, 0.30 + 0.28 * sc.sea); gl.uniform1f(u.uCloudZ, 2900); gl.uniform1f(u.uCover, L.cover);
+    LAYERS.forEach((q, i) => { const c = Math.cos(q.a), n = Math.sin(q.a), x = (cam.x * c + cam.y * n) / q.l + sc.t * q.v / q.l, y = (-cam.x * n + cam.y * c) / q.l; gl.uniformMatrix2fv(u['uM' + (i + 1)], false, q.m); gl.uniform2f(u['uO' + (i + 1)], x - Math.floor(x), y - Math.floor(y)); });
+    [14000, 4700, 1300].forEach((l, i) => { const x = cam.x / l + sc.t * 0.0004 * (i + 1), y = cam.y / l; gl.uniform2f(u['uC' + (i + 1)], x - Math.floor(x), y - Math.floor(y)); });
+    const wakeOf = c => { const sh = Math.sin(c.hdg), ch = Math.cos(c.hdg), a = DECK.len / 2; return [c.x - sh * a - cam.x, c.y - ch * a - cam.y, sh, ch]; };
+    gl.uniform4fv(u.uShip, new Float32Array([...wakeOf(sc.own), ...(sc.foe ? wakeOf(sc.foe) : [0, 0, 0, 1])])); gl.uniform2f(u.uOn, 1, sc.foe ? 1 : 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.noise);
+    enable(1); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // everything solid
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.useProgram(P.mesh.p); const v = P.mesh.u; lights(v, L, sun); enable(4);
+    gl.uniformMatrix4fv(v.uVP, false, cam.vp); gl.uniform1f(v.uZ, cam.z); gl.uniform1f(v.uFloor, 0); gl.uniform1f(v.uHaze, L.haze); gl.uniform1f(v.uGloss, 0.05); gl.uniform1f(v.uAlpha, 1);
+    gl.uniform1i(v.uN, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.noise); gl.activeTexture(gl.TEXTURE0);
+    const own = shipMatrix(sc.own, sc.sw, cam, 0);
+    drawMesh(M.own, own, T.own); if (sc.jbd) drawMesh(M.jbd, own);
+    if (sc.foe) drawMesh(M.foe, shipMatrix(sc.foe, null, cam, sc.foe.sunk ? sc.foe.sinkT * 1.1 : 0), T.foe);
+    gl.uniform1f(v.uGloss, 0.25);
+    for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }
+    const p = sc.plane;
+    if (p && !sc.inside) { const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.jet, mat); if (p.gearPos > 0.5) drawMesh(M.legs, mat); }
+    flushSprites(cam);
+    if (sc.inside) drawCockpit(sc, L, sun);
+  }
+  function drawCockpit(sc, L, sun) {
+    const cam = sc.cam, p = sc.plane, r = cross(p.f, p.u), h = sc.head, v = P.mesh.u;
+    gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(P.mesh.p); enable(4); lights(v, L, sun);
+    gl.uniformMatrix4fv(v.uVP, false, perspective(cam, 0.03, 20)); gl.uniform1f(v.uZ, 0); gl.uniform1f(v.uFloor, -1e9); gl.uniform1f(v.uHaze, 0); gl.uniform1f(v.uGloss, 0.10);
+    const at = (x, y, z) => bodyMatrix(p.f, r, p.u, p.f[0] * x + r[0] * y + p.u[0] * z, p.f[1] * x + r[1] * y + p.u[1] * z, p.f[2] * x + r[2] * y + p.u[2] * z);
+    drawMesh(M.cockpit, at(-h[0], -h[1], -h[2]), T.panel);
+    // stick and throttle move with the hands
+    const b = 0.32 * p.sp, c = 0.32 * p.sr, su = unit([p.u[0] - p.f[0] * b + r[0] * c, p.u[1] - p.f[1] * b + r[1] * c, p.u[2] - p.f[2] * b + r[2] * c]), sr = unit(cross(p.f, su)), sf = cross(su, sr), o = at(0.36 - h[0] - 0.1 * b, -h[1] + 0.1 * c, -0.52 - h[2]);
+    drawMesh(M.stick, bodyMatrix(sf, sr, su, o[12], o[13], o[14])); drawMesh(M.lever, at(0.10 + 0.22 * p.lever - h[0], -0.36 - h[1], -0.54 - h[2]));
+    // the glass itself: a breath of green
+    const q = (x, y, z) => [p.f[0] * x + r[0] * y + p.u[0] * z, p.f[1] * x + r[1] * y + p.u[1] * z, p.f[2] * x + r[2] * y + p.u[2] * z], a = [[0.56 - h[0], -0.142 - h[1], -0.175 - h[2]], [0.56 - h[0], 0.142 - h[1], -0.175 - h[2]], [0.50 - h[0], 0.142 - h[1], 0.088 - h[2]], [0.50 - h[0], -0.142 - h[1], 0.088 - h[2]]].map(k => q(...k)), arr = [];
+    for (const i of [0, 1, 2, 0, 2, 3]) arr.push(...a[i], 0, 0, 0, 0.012, 0.045, 0.03, 0.05);
+    gl.useProgram(P.spr.p); gl.uniformMatrix4fv(P.spr.u.uVP, false, perspective(cam, 0.03, 20)); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); enable(3);
+    gl.bindBuffer(gl.ARRAY_BUFFER, M.dyn); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24); gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disable(gl.BLEND); gl.depthMask(true);
+  }
+  return { init, size, finish, repaint, panel, render, sprite, streak, shadow, SCREENS, get lost() { return !gl || gl.isContextLost(); } };
+})();
