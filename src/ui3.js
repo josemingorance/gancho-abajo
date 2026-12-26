@@ -26,9 +26,9 @@
   }
 
   // ----- keys -----
-  const VIEW_KEYS = ['home', 'zoom', 'view'];
+  const VIEW_KEYS = ['home', 'zoom', 'view', 'labels', 'auto', 'mouse'];
   // Touching any flight control takes the plane back from the scripted pilot.
-  function takeOver(k) { if (ui.auto && !VIEW_KEYS.includes(k)) { ui.auto = false; paintOptions(); banner('Tienes el avión'); } }
+  function takeOver(k) { if ((ui.auto || ui.land) && !VIEW_KEYS.includes(k)) { ui.auto = ui.land = false; paintOptions(); banner('Tienes el avión'); } }
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (performance.now() - (mouse.escT || -1e9) < 400) return;      // the same press that has just freed the mouse and paused
@@ -65,16 +65,31 @@
     if (mouse.on) { takeOver('fire'); if (e.button === 2) flick('weapon'); else { mouse.fire = true; tapped.add('fire'); } return; }      // a tap shorter than a picture still counts
     cv.focus({ preventScroll: true });
     if (look.drag) return;
+    const [x, y] = spotOf(e); click = e.button === 0 ? { x, y, t: performance.now(), k: switchAt(x, y) } : null;
     look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* capture is a nicety */ }
   });
+  // A press that does not travel is a click: on a control it works it, on nothing it brings the eyes back to the front.
+  let click = null;
+  const spotOf = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerleave', () => { ui.point = null; ui.hover = null; });
   cv.addEventListener('pointermove', e => {
-    if (!look.drag || e.pointerId !== look.drag.id) return;
+    const [x, y] = spotOf(e); ui.point = e.pointerType === 'touch' ? null : [x, y];
+    if (click && Math.hypot(x - click.x, y - click.y) > 6) click = null;
+    ui.hover = mouse.on || !playing() || (look.drag && !click) ? null : switchAt(x, y); cv.style.cursor = ui.hover ? 'pointer' : '';
+    if (!look.drag || e.pointerId !== look.drag.id || click) return;
     look.yaw = clamp(look.yaw + (e.clientX - look.drag.x) * 0.006, ui.outside ? -9 : -2.5, ui.outside ? 9 : 2.5);
     look.pitch = clamp(look.pitch - (e.clientY - look.drag.y) * 0.006, -0.95, 1.3);
     look.drag.x = e.clientX; look.drag.y = e.clientY;
   });
-  const letGo = e => { mouse.fire = false; if (!look.drag || e.pointerId !== look.drag.id) return; look.drag = null; if (!ui.outside) look.yaw = look.pitch = 0; };
+  const letGo = e => {
+    mouse.fire = false; if (!look.drag || e.pointerId !== look.drag.id) return; look.drag = null;
+    if (click && e.type === 'pointerup' && playing() && performance.now() - click.t < 700) {
+      if (click.k) { takeOver(click.k); flick(click.k); if (!['auto', 'salute'].includes(click.k)) Snd.clunk(); }
+      else if (!ui.outside) look.yaw = look.pitch = 0;
+    }
+    click = null;
+  };
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(t, letGo);
   cv.addEventListener('contextmenu', e => e.preventDefault());
   // The wheel moves the lever. Like the keys, it stops at full dry power and needs a second push to go through.
@@ -173,7 +188,7 @@
   function resetBoard() {
     fx.puffs = []; fx.toasts = []; fx.call = null; fx.shake = fx.flash = fx.fade = fx.tow = 0; fx.gmax = 1;
     look.yaw = look.pitch = look.y = look.p = 0; look.home = false; look.drag = null; chase.on = false;
-    ui.outside = ui.zoom = ui.auto = false; prev = null; acc = 0; board.length = 0; paintBoard();
+    ui.outside = 0; ui.zoom = ui.auto = ui.land = false; ui.hover = null; look.yaw = look.pitch = 0; prev = null; acc = 0; board.length = 0; paintBoard();
     dropInput();
   }
   const seed = () => (Date.now() >>> 0) || 1;
@@ -351,7 +366,8 @@
       acc += dt;
       let n = 0;
       while (acc >= STEP && n++ < 8) {
-        const p = state.plane, scripted = state.mode === 'demo' || ui.auto;
+        const p = state.plane, scripted = state.mode === 'demo' || ui.auto || ui.land;
+        if (ui.land && p.state !== 'fly') { ui.land = false; if (p.state === 'cat') banner('En la catapulta. Tienes el avión', false, true); }
         prev = { x: p.x, y: p.y, z: p.z, f: p.f, u: p.u };
         Sim.step(state, scripted ? Sim.autopilot(state) : stepInput(n === 1, STEP), STEP);
         acc -= STEP;

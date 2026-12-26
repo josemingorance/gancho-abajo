@@ -29,7 +29,7 @@ ids=re.findall(r'\bid="([^"]+)"',R('body.html')); dup={i for i in ids if ids.cou
 used=set(re.findall(r"\$\('([^']+)'\)",ui))|{x for a in re.findall(r"of \[((?:'[a-z0-9-]+',? ?)+)\]\) \$\(id\)",ui) for x in re.findall(r"'([^']+)'",a)}
 print('duplicated ids',dup,'| used but missing',sorted(used-set(ids)))
 if '--debug' in sys.argv:
-    k=ui.rindex('})();'); hook='  window.T = { get s() { return state; }, set s(v) { state = v; prev = null; }, ui, look, view, fx, hand, keys, begin, setPaused, updateDom, showCards, get meta() { return meta; }, get cam() { return cam; }, mouse, joy, touch, tilt, pad, latch, handleEvents, startDemo, Snd };\n'
+    k=ui.rindex('})();'); hook='  window.T = { get s() { return state; }, set s(v) { state = v; prev = null; }, ui, look, view, fx, hand, keys, begin, setPaused, updateDom, showCards, get meta() { return meta; }, get cam() { return cam; }, mouse, joy, touch, tilt, pad, latch, handleEvents, startDemo, Snd, get hot() { return spots; }, get tips() { return tips; }, switchAt, tipAt };\n'
     page=page.replace(ui,ui[:k]+hook+ui[k:])
 out=next((a for a in sys.argv[1:] if not a.startswith('--')),os.path.join(HERE,'index.html'))
 open(out,'w',encoding='utf-8').write(page); print(len(page.encode()),'bytes',page.count('\n'),'lines')

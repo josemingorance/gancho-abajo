@@ -26,14 +26,18 @@ La versión anterior, de corte arcade, está en `arcade.html`. Las dos comparten
 | `Intro` | Saludar, para que dispare la catapulta |
 | `T` | Ayuda de apontaje. Con el avión limpio, mantiene la velocidad |
 | `Espacio` · `X` | Disparar o soltar · cambiar de arma (`1` cañón, `2` cohetes, `3` bombas) |
-| `C` · `Z` · `V` | Mirar a tu barco · zoom · vista exterior |
+| `C` · `Z` | Mirar a tu barco · zoom |
+| `V` | Cámaras: cabina, persecución, pasada y cubierta |
+| `Y` | Apontaje automático: el avión vuelve, aterriza y rueda a la catapulta |
+| `L` | Etiquetas con el nombre de cada instrumento |
 | `R` · `J` | Remolque a la catapulta, u otra pasada en la escuela · vaciar combustible |
 | `M` | El ratón pasa a ser la palanca |
 | `P` · `K` | Pausa · hoja con todos los mandos |
 
-- **Ratón.** Con `M`, el movimiento es la palanca, la rueda es el motor, el botón izquierdo dispara y el derecho cambia de arma. Sin `M`, arrastrar sirve para mirar alrededor.
+- **Ratón.** Los interruptores de la cabina se accionan con un clic: tren, flaps, gancho, ayuda, arma, vaciado, catapulta y apontaje automático. Al pasar por encima, cada mando e instrumento dice qué es. Arrastrar sirve para mirar alrededor y un clic en vacío devuelve la vista al frente.
+- **Ratón como palanca.** Con `M`, el movimiento es la palanca, la rueda es el motor, el botón izquierdo dispara y el derecho cambia de arma.
 - **Joystick o mando.** Conéctalo y pulsa un botón. En `K` se ven sus ejes y botones y se cambia cualquiera.
-- **Pantalla táctil.** Aparecen una palanca, una barra de motor y los botones. Se juega mejor en horizontal.
+- **Pantalla táctil.** Aparecen una palanca, una barra de motor y los botones. Funciona, pero el juego está pensado para ordenador.
 
 ### Pilotar inclinando el móvil
 
@@ -60,7 +64,15 @@ En la pausa, «Que vuele el piloto automático» hace la salida entera con los m
 
 ### Ayudas
 
-Todas empiezan apagadas. `T` elige entre apontar a mano, con gas automático, o con gas y senda, que es lo más fácil. Las dos se inspiran en sistemas que llevan los cazas embarcados de verdad.
+De entrada el gas va solo. `T` elige entre apontar a mano, con gas automático, o con gas y senda. Las dos ayudas se inspiran en sistemas que llevan los cazas embarcados de verdad.
+
+Si un día no te apetece apontar, `Y` o el interruptor «AUTO» de la cabina lo hacen por ti: el avión vuelve al barco, baja por la senda, engancha y rueda hasta la catapulta. Cualquier mando te lo devuelve.
+
+## Lo que viene
+
+- Un modo libre para practicar despegues y apontajes, y un modo historia con misiones.
+- Personajes: oficial de señales, jefe de cubierta y compañeros de escuadrilla.
+- La vida a bordo, cantina incluida.
 
 ## Qué simula
 

@@ -433,7 +433,9 @@ kbd {
       <li><span><kbd>W</kbd> <kbd>S</kbd></span><span>El motor. Hace tope al 80 %: suelta y vuelve a pulsar <b>W</b> para la poscombustión.</span></li>
       <li><span><kbd>G</kbd> <kbd>F</kbd> <kbd>H</kbd></span><span>Tren, flaps y gancho. Arriba para volar, abajo para apontar.</span></li>
       <li><span><kbd>Espacio</kbd> <kbd>X</kbd></span><span>Disparar y cambiar de arma: cañón, cohetes o bombas.</span></li>
-      <li><span><kbd>K</kbd></span><span>Todos los mandos, cómo se aponta y ajuste del joystick.</span></li>
+      <li><span><b>Ratón</b></span><span>Pulsa los interruptores de la cabina. Arrastra para mirar; <kbd>V</kbd> te saca fuera.</span></li>
+      <li><span><kbd>Y</kbd></span><span>Apontaje automático: el avión vuelve y aterriza solo.</span></li>
+      <li><span><kbd>K</kbd> <kbd>L</kbd></span><span>Todos los mandos, y etiquetas sobre cada instrumento.</span></li>
     </ul>
     <ul class="howto touch">
       <li><span><b>Palanca</b></span><span>El círculo de la izquierda. Hacia abajo tira y sube el morro.</span></li>
@@ -441,7 +443,7 @@ kbd {
       <li><span><b>Tren, flaps, gancho</b></span><span>Arriba para volar, abajo para apontar.</span></li>
       <li><span><b>Fuego y arma</b></span><span>Cañón, cohetes o bombas, con el tren arriba.</span></li>
     </ul>
-    <p class="opt">¿Primera vez? Empieza por la escuela: te deja en la senda, a una milla del barco, y puedes repetir la pasada las veces que quieras. Con ayuda, el gas va solo; sin ella, como los de verdad.</p>
+    <p class="opt">¿Primera vez? Empieza por la escuela: te deja en la senda, a una milla del barco, y puedes repetir la pasada las veces que quieras. El gas va solo de entrada; quita la ayuda para volar como los de verdad.</p>
     <div class="row">
       <button class="btn" id="b-aid" type="button">Ayuda: ninguna</button>
       <button class="btn" id="b-from" type="button">Escuela: desde la senda</button>
@@ -559,7 +561,7 @@ kbd {
         </dl>
         <h3>Vista</h3>
         <dl class="binds">
-          <dt><b>Arrastrar</b></dt><dd>Mirar alrededor. Al soltar vuelves al frente</dd>
+          <dt><b>Arrastrar</b></dt><dd>Mirar alrededor. Un toque en vacío vuelve al frente</dd>
           <dt><b>Barco</b></dt><dd>Mirar a tu barco</dd>
           <dt><b>Vista</b></dt><dd>Vista exterior</dd>
         </dl>
@@ -583,6 +585,7 @@ kbd {
           <dt><kbd>Intro</kbd></dt><dd>Saludar para que dispare la catapulta</dd>
           <dt><kbd>R</kbd></dt><dd>Remolque a la catapulta. En la escuela, otra pasada</dd>
           <dt><kbd>J</kbd></dt><dd>Vaciar combustible para apontar ligero</dd>
+          <dt><kbd>Y</kbd></dt><dd>Apontaje automático: vuelve al barco, aterriza y rueda a la catapulta. Cualquier mando te devuelve el avión</dd>
         </dl>
       </section>
       <section>
@@ -593,12 +596,15 @@ kbd {
         </dl>
         <h3>Vista</h3>
         <dl class="binds">
-          <dt>Arrastrar</dt><dd>Mirar alrededor. Al soltar vuelves al frente</dd>
+          <dt>Arrastrar</dt><dd>Mirar alrededor. Un clic en vacío vuelve al frente</dd>
           <dt><kbd>C</kbd></dt><dd>Mirar a tu barco</dd>
-          <dt><kbd>Z</kbd> <kbd>V</kbd></dt><dd>Zoom y vista exterior</dd>
+          <dt><kbd>Z</kbd></dt><dd>Zoom</dd>
+          <dt><kbd>V</kbd></dt><dd>Cámaras: cabina, persecución, pasada y cubierta</dd>
+          <dt><kbd>L</kbd></dt><dd>Etiquetas con el nombre de cada instrumento</dd>
         </dl>
         <h3>Ratón</h3>
         <dl class="binds">
+          <dt>Clic</dt><dd>Acciona el interruptor de la cabina que señalas. Al pasar por encima, cada mando e instrumento dice qué es</dd>
           <dt><kbd>M</kbd></dt><dd>El ratón pasa a ser la palanca. La rueda mueve el motor, el botón izquierdo dispara y el derecho cambia de arma</dd>
         </dl>
         <h3>Juego</h3>
@@ -2075,17 +2081,29 @@ void main() {
       m.fan(oval(-7.0, 0.38, 0.16, -0.50, s * 0.56, 1), [0.05, 0.05, 0.05]);
       m.tri(P3(6.0, 0.52, 0.22), P3(1.6, 1.95, 0.16), P3(1.2, 1.1, 0.16), light);                                         // leading-edge extension
       const tipIn = o.fold ? 3.5 : 5.7;
-      const we = y => 1.7 - (y - 1.3) * 0.5, te = y => -2.7 + (y - 1.3) * 0.12;
+      const we = y => 1.7 - (y - 1.3) * 0.5, te = y => -2.7 + (y - 1.3) * 0.12 + (o.live ? FLAP_CHORD : 0);
       m.quad(P3(we(1.2), 1.2, 0.16), P3(we(tipIn), tipIn, 0.08), P3(te(tipIn), tipIn, 0.08), P3(te(1.2), 1.2, 0.14), paint);
       if (o.fold) m.quad(P3(we(3.5), 3.5, 0.08), P3(we(5.7), 3.35, 2.25), P3(te(5.7), 3.35, 2.25), P3(te(3.5), 3.5, 0.08), light);
       else m.bar(P3(0.6, 5.72, 0.05), P3(-2.6, 5.72, 0.05), 0.09, light);
-      m.quad(P3(-4.4, 1.2, -0.05), P3(-6.4, 3.4, -0.1), P3(-7.5, 3.4, -0.1), P3(-6.6, 1.1, -0.05), light);                   // stabilators
+      if (!o.live) m.quad(P3(-4.4, 1.2, -0.05), P3(-6.4, 3.4, -0.1), P3(-7.5, 3.4, -0.1), P3(-6.6, 1.1, -0.05), light);       // stabilators
       m.quad(P3(-2.4, 0.95, 0.42), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-5.9, 0.95, 0.34), paint);                 // canted fins
       m.quad(P3(-4.75, 1.80, 2.65), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-6.07, 1.80, 2.65), o.badge || dark);
       if (o.stores) { m.bar(P3(1.6, 3.3, -0.55), P3(-1.4, 3.3, -0.55), 0.2, light); m.bar(P3(0.4, 3.3, -0.4), P3(-0.8, 3.3, 0.05), 0.07, dark); m.bar(P3(1.3, 2.2, -0.62), P3(-1.1, 2.2, -0.62), 0.17, [0.30, 0.34, 0.26]); m.bar(P3(0.4, 2.2, -0.45), P3(-0.6, 2.2, 0.05), 0.07, dark); }
     }
     if (o.gear) gearLegs(m);
   }
+  // The parts of our own jet that move, each built round its hinge: where the hinge is, and the shape from there.
+  const FLAP_CHORD = 0.8, wingZ = y => 0.16 - (y - 1.2) * 0.0178, wingTE = y => -2.7 + (y - 1.3) * 0.12;
+  const HINGE = { stab: [-5.9, 0, -0.07], flap: [wingTE(2.35) + FLAP_CHORD, 0, wingZ(2.35)], ail: [wingTE(4.6) + FLAP_CHORD, 0, wingZ(4.6)], hook: [-5.6, 0, -0.74], brake: [-2.7, 0, 0.575], nose: [5.0, 0, -0.8], main: [-0.35, 0, -0.75] };
+  const PARTS = {
+    stab: (m, s) => { const H = HINGE.stab, q = (x, y, z) => [x - H[0], y * s, z - H[2]]; m.quad(q(-4.4, 1.2, -0.05), q(-6.4, 3.4, -0.1), q(-7.5, 3.4, -0.1), q(-6.6, 1.1, -0.05), [0.64, 0.68, 0.71]); },
+    flap: (m, s) => { const H = HINGE.flap, q = (x, y) => [x - H[0], y * s, wingZ(y) - H[2]]; m.quad(q(wingTE(1.25) + FLAP_CHORD, 1.25), q(wingTE(3.45) + FLAP_CHORD, 3.45), q(wingTE(3.45), 3.45), q(wingTE(1.25), 1.25), [0.52, 0.56, 0.59]); },
+    ail: (m, s) => { const H = HINGE.ail, q = (x, y) => [x - H[0], y * s, wingZ(y) - H[2]]; m.quad(q(wingTE(3.55) + FLAP_CHORD, 3.55), q(wingTE(5.7) + FLAP_CHORD, 5.7), q(wingTE(5.7), 5.7), q(wingTE(3.55), 3.55), [0.52, 0.56, 0.59]); },
+    hook: m => { m.bar([0, 0, 0], [-2.1, 0, 0], 0.05, [0.16, 0.16, 0.16]); m.bar([-2.1, 0, 0], [-2.26, 0, -0.06], 0.075, [0.85, 0.85, 0.82]); },
+    brake: m => m.quad([0, -0.42, 0], [0, 0.42, 0], [-1.6, 0.36, 0], [-1.6, -0.36, 0], [0.50, 0.54, 0.57]),
+    nose: m => { const strut = [0.75, 0.76, 0.75]; m.bar([0, 0, 0], [0, 0, -0.9], 0.07, strut); m.bar([-0.4, 0, -0.05], [0, 0, -0.65], 0.04, strut); wheel(m, 0, -0.17, -0.92, 0.29, 0.09); wheel(m, 0, 0.17, -0.92, 0.29, 0.09); },
+    main: (m, s) => { const strut = [0.75, 0.76, 0.75]; m.bar([0.15, s * 0.95, 0], [-0.15, s * 1.42, -0.85], 0.08, strut); m.bar([-0.15, s * 1.42, -0.85], [-0.55, s * 1.0, -0.05], 0.05, strut); wheel(m, -0.15, s * 1.55, -0.80, 0.37, 0.14); }
+  };
   function gearLegs(m) {
     const strut = [0.75, 0.76, 0.75];
     m.bar([5.0, 0, -0.8], [5.0, 0, -1.7], 0.07, strut); m.bar([4.6, 0, -0.85], [5.0, 0, -1.45], 0.04, strut);
@@ -2138,9 +2156,22 @@ void main() {
   // ----- the cockpit, in metres from the pilot's eye: forward, right, up -----
   const PANEL = { x: 0.64, lean: 0.06 };
   const SCREENS = { left: [-0.292, -0.118, -0.412, -0.238], centre: [-0.092, 0.092, -0.470, -0.286], right: [0.118, 0.292, -0.412, -0.238], strip: [-0.092, 0.092, -0.270, -0.214] };
+  const panelX = z => PANEL.x - PANEL.lean * (z + 0.2) / 0.25;
+  // The controls a hand can reach on the front panel: what it works, where it is and what it looks like.
+  const RED = [0.80, 0.17, 0.12], YELLOW = [0.88, 0.71, 0.12], STEEL = [0.78, 0.79, 0.76];
+  const SWITCHES = [['gear', -0.345, -0.215, 'handle', RED], ['flaps', -0.345, -0.262, 'toggle', STEEL], ['assist', -0.345, -0.309, 'toggle', STEEL], ['salute', -0.345, -0.356, 'button', YELLOW],
+    ['hook', 0.345, -0.215, 'handle', YELLOW], ['weapon', 0.345, -0.262, 'toggle', STEEL], ['dump', 0.345, -0.309, 'toggle', RED], ['auto', 0.345, -0.356, 'button', [0.25, 0.72, 0.42]]].map(([k, y, z, kind, col]) => ({ k, y, z, kind, col, x: panelX(z) - 0.005 }));
+  // A lever is built pointing at the pilot from its pivot, so that turning it moves its tip up or down.
+  function switchMesh(m, s) {
+    if (s.kind === 'handle') { m.bar([0, 0, 0], [-0.018, 0, 0], 0.004, STEEL); m.box(-0.030, -0.016, -0.019, 0.019, -0.0075, 0.0075, s.col); }
+    else if (s.kind === 'toggle') { m.bar([0, 0, 0], [-0.016, 0, 0], 0.003, STEEL); m.box(-0.023, -0.015, -0.0055, 0.0055, -0.0055, 0.0055, s.col); }
+    else m.box(-0.007, 0, -0.016, 0.016, -0.011, 0.011, s.col);
+  }
   function cockpit(m) {
     const black = [0.080, 0.084, 0.084], grey = [0.21, 0.225, 0.225], edge = [0.30, 0.31, 0.31], trim = [0.115, 0.12, 0.12];
-    const px = z => PANEL.x - PANEL.lean * (z + 0.2) / 0.25;
+    const px = panelX;
+    // a dark plate behind every control
+    for (const s of SWITCHES) { const e = 0.021, a = Math.min(s.y - 0.033, s.y + Math.sign(s.y) * 0.112), b = Math.max(s.y + 0.033, s.y + Math.sign(s.y) * 0.112); m.quad([px(s.z + e) - 0.003, a, s.z + e], [px(s.z + e) - 0.003, b, s.z + e], [px(s.z - e) - 0.003, b, s.z - e], [px(s.z - e) - 0.003, a, s.z - e], black); m.box(s.x - 0.004, s.x + 0.002, s.y - 0.009, s.y + 0.009, s.z - 0.009, s.z + 0.009, trim); }
     // glare shield, curved from side to side
     const arc = (x, r, h, n) => { const o = []; for (let i = 0; i <= 14; i++) { const t = i / 14 * 2 - 1; o.push([x - n * t * t, r * t, h - 0.055 * t * t * t * t]); } return o; };
     m.loft([arc(1.45, 0.30, -0.365, 0.12), arc(1.20, 0.37, -0.290, 0.12), arc(0.92, 0.42, -0.226, 0.10), arc(0.60, 0.44, -0.182, 0.06)], black, false);
@@ -2162,7 +2193,7 @@ void main() {
       m.quad([0.55, s * 0.24, -0.60], [-0.6, s * 0.24, -0.60], [-0.6, s * 0.47, -0.60], [0.55, s * 0.47, -0.60], trim);
       // rows of switches on the side consoles, and dials at the foot of the panel
       for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const x = 0.42 - i * 0.09, y = s * (0.29 + j * 0.06); m.box(x - 0.034, x + 0.034, y - 0.024, y + 0.024, -0.60, -0.596, grey); if ((i + j) % 3) m.box(x - 0.006, x + 0.006, y - 0.004, y + 0.004, -0.596, -0.575, edge); else m.box(x - 0.012, x + 0.012, y - 0.012, y + 0.012, -0.596, -0.582, black); }
-      for (const [y, z] of [[0.345, -0.27], [0.345, -0.34], [0.345, -0.41], [0.16, -0.475], [0.235, -0.475], [0.31, -0.475]]) { const ring = (r, d) => { const o = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; o.push([px(z + r * Math.sin(a)) - d, s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; }; m.fan(ring(0.027, 0.004), edge); m.fan(ring(0.023, 0.006), [0.03, 0.035, 0.035]); const h = 0.6 + z * 9 + s; m.bar([px(z) - 0.008, s * y, z], [px(z) - 0.008, s * y + 0.018 * Math.sin(h), z + 0.018 * Math.cos(h)], 0.0012, [0.85, 0.87, 0.80]); }
+      for (const [y, z] of [[0.16, -0.475], [0.235, -0.475], [0.31, -0.475]]) { const ring = (r, d) => { const o = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; o.push([px(z + r * Math.sin(a)) - d, s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; }; m.fan(ring(0.027, 0.004), edge); m.fan(ring(0.023, 0.006), [0.03, 0.035, 0.035]); const h = 0.6 + z * 9 + s; m.bar([px(z) - 0.008, s * y, z], [px(z) - 0.008, s * y + 0.018 * Math.sin(h), z + 0.018 * Math.cos(h)], 0.0012, [0.85, 0.87, 0.80]); }
     }
     // footwell, floor and the pilot's own legs
     m.quad([px(-0.62), -0.62, -0.62], [px(-0.62), 0.62, -0.62], [0.78, 0.62, -1.05], [0.78, -0.62, -1.05], trim); m.quad([0.78, -0.62, -1.05], [0.78, 0.62, -1.05], [-0.9, 0.62, -1.05], [-0.9, -0.62, -1.05], black);
@@ -2201,8 +2232,9 @@ void main() {
     T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
     const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
     build('own', m => carrier(m, LOOKS.own, true)); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
-    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, badge: [0.79, 0.63, 0.23] })); build('legs', gearLegs); build('bomber', bomber);
-    build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh);
+    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
+    for (const k in PARTS) { if (PARTS[k].length > 1) { build(k + 'L', m => PARTS[k](m, -1)); build(k + 'R', m => PARTS[k](m, 1)); } else build(k, PARTS[k]); }
+    build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh); for (const s of SWITCHES) build('sw_' + s.k, m => switchMesh(m, s));
     M.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     M.dyn = gl.createBuffer();
     return true;
@@ -2293,7 +2325,18 @@ void main() {
     gl.uniform1f(v.uGloss, 0.25);
     for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }
     const p = sc.plane;
-    if (p && !sc.inside) { const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.jet, mat); if (p.gearPos > 0.5) drawMesh(M.legs, mat); }
+    if (p && !sc.inside) {
+      const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.jet, mat);
+      // a part turned about the wing's own axis at its hinge: a positive angle lifts what is behind the hinge
+      const part = (name, H, a) => { const c = Math.cos(a), s = Math.sin(a), f = p.f, u = p.u; drawMesh(M[name], bodyMatrix([f[0] * c - u[0] * s, f[1] * c - u[1] * s, f[2] * c - u[2] * s], r, [u[0] * c + f[0] * s, u[1] * c + f[1] * s, u[2] * c + f[2] * s], p.x - cam.x + f[0] * H[0] + r[0] * H[1] + u[0] * H[2], p.y - cam.y + f[1] * H[0] + r[1] * H[1] + u[1] * H[2], p.z - cam.z + f[2] * H[0] + r[2] * H[1] + u[2] * H[2])); };
+      const sp = p.sp || 0, sr = p.sr || 0, flap = p.flapPos || 0, up = 1 - p.gearPos;
+      part('stabL', HINGE.stab, 0.30 * sp - 0.10 * sr); part('stabR', HINGE.stab, 0.30 * sp + 0.10 * sr);
+      part('flapL', HINGE.flap, -0.62 * flap); part('flapR', HINGE.flap, -0.62 * flap);
+      part('ailL', HINGE.ail, -0.30 * flap - 0.35 * sr); part('ailR', HINGE.ail, -0.30 * flap + 0.35 * sr);
+      part('hook', HINGE.hook, -1.11 * p.hookPos);
+      if (p.brakePos > 0.02) part('brake', HINGE.brake, 0.9 * p.brakePos);
+      if (p.gearPos > 0.03) { part('nose', HINGE.nose, -1.5 * up); part('mainL', HINGE.main, 1.45 * up); part('mainR', HINGE.main, 1.45 * up); }
+    }
     flushSprites(cam);
     if (sc.inside) drawCockpit(sc, L, sun);
   }
@@ -2306,6 +2349,11 @@ void main() {
     // stick and throttle move with the hands
     const b = 0.32 * p.sp, c = 0.32 * p.sr, su = unit([p.u[0] - p.f[0] * b + r[0] * c, p.u[1] - p.f[1] * b + r[1] * c, p.u[2] - p.f[2] * b + r[2] * c]), sr = unit(cross(p.f, su)), sf = cross(su, sr), o = at(0.36 - h[0] - 0.1 * b, -h[1] + 0.1 * c, -0.52 - h[2]);
     drawMesh(M.stick, bodyMatrix(sf, sr, su, o[12], o[13], o[14])); drawMesh(M.lever, at(0.10 + 0.22 * p.lever - h[0], -0.36 - h[1], -0.54 - h[2]));
+    // the controls on the panel stand as the hand left them
+    for (const s of SWITCHES) {
+      const a = ((sc.levers && sc.levers[s.k]) || 0) + (s.kind === 'button' ? 0 : 0.3), ca = Math.cos(a), sa = Math.sin(a), f1 = [p.f[0] * ca - p.u[0] * sa, p.f[1] * ca - p.u[1] * sa, p.f[2] * ca - p.u[2] * sa], u1 = [p.u[0] * ca + p.f[0] * sa, p.u[1] * ca + p.f[1] * sa, p.u[2] * ca + p.f[2] * sa], o = at(s.x - h[0], s.y - h[1], s.z - h[2]);
+      drawMesh(M['sw_' + s.k], bodyMatrix(f1, r, u1, o[12], o[13], o[14]));
+    }
     // the glass itself: a breath of green
     const q = (x, y, z) => [p.f[0] * x + r[0] * y + p.u[0] * z, p.f[1] * x + r[1] * y + p.u[1] * z, p.f[2] * x + r[2] * y + p.u[2] * z], a = [[0.56 - h[0], -0.142 - h[1], -0.175 - h[2]], [0.56 - h[0], 0.142 - h[1], -0.175 - h[2]], [0.50 - h[0], 0.142 - h[1], 0.088 - h[2]], [0.50 - h[0], -0.142 - h[1], 0.088 - h[2]]].map(k => q(...k)), arr = [];
     for (const i of [0, 1, 2, 0, 2, 3]) arr.push(...a[i], 0, 0, 0, 0.012, 0.045, 0.03, 0.05);
@@ -2314,7 +2362,7 @@ void main() {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24); gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.BLEND); gl.depthMask(true);
   }
-  return { init, size, finish, repaint, panel, render, sprite, streak, shadow, SCREENS, get lost() { return !gl || gl.isContextLost(); } };
+  return { init, size, finish, repaint, panel, render, sprite, streak, shadow, SCREENS, SWITCHES, panelX, get lost() { return !gl || gl.isContextLost(); } };
 })();
 </script>
 <script>
@@ -2365,7 +2413,7 @@ void main() {
 
   // ----- saved progress (one browser, a convenience) -----
   const KEY = 'gancho-abajo-v1';
-  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 0, from: 'final', pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
+  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 1, rev: 2, from: 'final', pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
   let meta = blankMeta();
   function loadMeta(hot) {
     const m = blankMeta();
@@ -2374,7 +2422,7 @@ void main() {
     if (src && typeof src === 'object') {
       m.money = Math.max(0, +src.money || 0); m.best = Math.max(0, +src.best || 0);
       m.sound = src.sound !== false; m.invert = src.invert === true; m.flip = src.flip === true;
-      m.assist = clamp(src.assist | 0, 0, 2); m.from = src.from === 'pattern' ? 'pattern' : 'final';
+      m.assist = (src.rev | 0) >= 2 ? clamp(src.assist | 0, 0, 2) : 1;      // the automatic throttle became the starting choice m.from = src.from === 'pattern' ? 'pattern' : 'final';
       if (src.pads && typeof src.pads === 'object') m.pads = src.pads;
       for (const u of UPG) m.up[u.k] = Math.max(0, Math.min(u.cost.length, (src.up && src.up[u.k]) | 0));
     }
@@ -2456,7 +2504,7 @@ void main() {
   };
 
   // ----- session -----
-  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, outside: false, zoom: false, lastPlay: 'play' };
+  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, land: false, outside: 0, zoom: false, labels: false, hover: null, point: null, lastPlay: 'play' };
   let state = null, prev = null, acc = 0;
   const fx = { shake: 0, flash: 0, fade: 0, puffs: [], toasts: [], call: null, gmax: 1 };
   const board = [];                                     // the greenie board: the last passes, as the signal officer marked them
@@ -2468,7 +2516,7 @@ void main() {
   const hand = { lever: null, burner: false };          // a lever set outright by a slider, a wheel or a joystick; and the afterburner gate
   const pointers = new Map();
   const HOLD = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down', w: 'thrUp', s: 'thrDown', a: 'yawL', d: 'yawR', ' ': 'fire', b: 'brake', ',': 'trimDown', '.': 'trimUp' };
-  const TAP = { g: 'gear', f: 'flaps', h: 'hook', t: 'assist', x: 'weapon', 1: 'gun', 2: 'rockets', 3: 'bombs', enter: 'salute', r: 'tow', j: 'dump', c: 'home', z: 'zoom', v: 'view', m: 'mouse' };
+  const TAP = { g: 'gear', f: 'flaps', h: 'hook', t: 'assist', x: 'weapon', 1: 'gun', 2: 'rockets', 3: 'bombs', enter: 'salute', r: 'tow', j: 'dump', c: 'home', z: 'zoom', v: 'view', m: 'mouse', l: 'labels', y: 'auto' };
   function press(k) {
     held.add(k); tapped.add(k);
     if (k === 'thrUp') hand.burner = state.plane.lever >= MIL - 0.004;     // the lever stops at full dry power; a second push goes through the gate
@@ -2478,10 +2526,20 @@ void main() {
   function flick(k) {
     if (k === 'home') { look.home = !look.home; return; }
     if (k === 'zoom') { ui.zoom = !ui.zoom; return; }
-    if (k === 'view') { ui.outside = !ui.outside; look.yaw = look.pitch = 0; return; }
+    if (k === 'view') { ui.outside = ((ui.outside | 0) + 1) % 4; look.yaw = look.pitch = 0; chase.spot = null; toast('CÁMARA: ' + ['CABINA', 'PERSECUCIÓN', 'PASADA', 'CUBIERTA'][ui.outside]); return; }
     if (k === 'mouse') { toggleMouse(); return; }
+    if (k === 'labels') { ui.labels = !ui.labels; toast(ui.labels ? 'ETIQUETAS A LA VISTA' : 'ETIQUETAS OCULTAS'); return; }
+    if (k === 'auto') { autoLand(); return; }
     if (k === 'gun' || k === 'rockets' || k === 'bombs') latch.weapon = { gun: 0, rockets: 1, bombs: 2 }[k];
     else latch[k] = true;
+  }
+  // The scripted pilot can be asked for the landing alone: back to the ship, down the path, onto a wire and round to the catapult.
+  function autoLand(off) {
+    const p = state.plane;
+    if (ui.land || off) { if (ui.land) { ui.land = false; banner('Tienes el avión'); } return; }
+    if (p.state !== 'fly') { toast(p.state === 'cat' ? 'YA ESTÁS EN LA CATAPULTA' : 'AHORA NO', true); return; }
+    ui.land = true; ui.auto = false; dropInput(); state.ap = { phase: p.wow ? 'taxi' : 'home', t: 0, i: 0 };
+    banner('Apontaje automático. Cualquier mando te devuelve el avión', false, true);
   }
   function dropInput() {
     held.clear(); tapped.clear(); pointers.clear();
@@ -2676,6 +2734,18 @@ void main() {
   function aim(p, dt) {
     const r = cross(p.f, p.u); let yaw = look.yaw, pit = look.pitch;
     const F = view.F * (ui.zoom ? 1.9 : 1);
+    if (ui.outside >= 2) {
+      // a camera that stays put and follows the plane with a long lens: beside its path for a pass, or on the ship's landing platform
+      chase.on = false;
+      const own = state.own, vel = Math.hypot(p.vx, p.vy, p.vz), d0 = vel > 20 ? [p.vx / vel, p.vy / vel, p.vz / vel] : p.f, c = chase.spot;
+      if (ui.outside === 3) { const q = Sim.landPoint(own, 30, -24); chase.spot = { x: q.x, y: q.y, z: DECK.z + 3.2, t: 0 }; }
+      else if (!c || (c.t += dt) > 14 || (Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) > 300 && (p.x - c.x) * d0[0] + (p.y - c.y) * d0[1] + (p.z - c.z) * d0[2] > 0)) {
+        const lead = Math.max(160, vel * 3), side = Math.random() < 0.5 ? -1 : 1, onDeck = p.wow || p.state !== 'fly';
+        chase.spot = { x: p.x + d0[0] * lead + r[0] * 26 * side, y: p.y + d0[1] * lead + r[1] * 26 * side, z: Math.max(onDeck ? p.z + 1.5 : 3, p.z + d0[2] * lead - 5), t: 0 };
+      }
+      const s = chase.spot, dist = Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) || 1, f = [(p.x - s.x) / dist, (p.y - s.y) / dist, (p.z - s.z) / dist], uz = dot([0, 0, 1], f), u = unit([-f[0] * uz, -f[1] * uz, 1 - f[2] * uz]);
+      return Sim.camera(s, { f, u, r: cross(f, u) }, view.F * clamp(dist / (ui.outside === 3 ? 45 : 38), 1, ui.outside === 3 ? 30 : 10) * (ui.zoom ? 1.9 : 1), view.cx, view.h * 0.5);
+    }
     if (ui.outside) {
       // a camera on a rope behind the plane; dragging swings it round
       const k = chase.on ? 1 - Math.exp(-dt * 4.5) : 1; chase.on = true;
@@ -2729,7 +2799,13 @@ void main() {
     }
     const narrow = view.w < 620 || view.h < 460, away = !g || bore[0] < 40 || bore[0] > view.w - 40 || bore[1] < 40 || bore[1] > view.h - 40;
     if (narrow && g) { const hw = Math.min(view.w / 2 - 10, 190), my = bore[1]; g.x0 = bore[0] - hw; g.x1 = bore[0] + hw; g.y0 = Math.max(view.top + 4, my - 118); g.y1 = Math.min(view.tall ? view.h - 330 : view.h - 26, my + 150, g.y1 + 4); g.pts = null; }
-    if (ui.outside || away) { drawVisor(p, kt, ft, deg); return drawPrompt(p, a, view.h * (view.tall ? 0.5 : 0.72), now); }
+    if (ui.outside || away) {
+      drawVisor(p, kt, ft, deg);
+      // the light and the angle lamps come along outside, so a landing can be flown from there
+      if (air && landing) drawIndexer(view.w / 2 - 300, view.top + 96, deg, now);
+      if (air && p.gearPos > 0.5 && a.d > 20 && a.d < 2700 && Math.abs(a.c) < 420 && Math.abs(a.off) < 0.7) drawLens(view.w / 2 - 380, view.top + 108, 0.8, a, now);
+      return drawPrompt(p, a, view.tall ? view.h * 0.5 : view.h - 58, now);
+    }
 
     ctx.save();
     if (g.pts) { ctx.beginPath(); g.pts.forEach((q, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, q[0], q[1])); ctx.closePath(); ctx.clip(); }
@@ -2760,12 +2836,17 @@ void main() {
     // speed on the left, height on the right, and the small print under them
     const fs = narrow ? 13 : 15, small = narrow ? 11 : 12, xl = y => edge(y, 0) + 10, xr = y => edge(y, 1) - 10, boxed = (x, value, right) => { const w = fs * 3.7, x0 = right ? x - w : x, b = new Path2D(); b.rect(x0, yb - fs * 0.8, w, fs * 1.6); ink(b, C.hud, 1.4); text(value, x0 + w - 5, yb + 1, fs, 'right'); };
     boxed(xl(yb), String(Math.round(kt)), false); boxed(xr(yb), fmt(ft), true);
+    { const w = fs * 3.7, h = fs * 1.6; tip(xl(yb), yb - h / 2, w, h, 'VELOCIDAD', 'Nudos'); tip(xr(yb) - w, yb - h / 2, w, h, 'ALTITUD', 'Pies sobre el mar'); tip(path[0] - 17, path[1] - 13, 34, 26, 'VECTOR DE VUELO', 'Hacia dónde va de verdad el avión'); const tw = Math.min(g.x1 - g.x0 - 30, view.tall ? 230 : 300); tip((g.x0 + g.x1) / 2 - tw / 2, g.y0 + 2, tw, 34, 'RUMBO', 'En decenas de grados. El triángulo es tu barco'); }
     const L = ['α ' + dec(clamp(deg, -20, 60), 1), 'M ' + dec(p.mach, 2), 'G ' + dec(p.nz, 1)]; if (fx.gmax > 2.5) L.push('  ' + dec(fx.gmax, 1)); if (landing && Math.abs(p.trim - ONSPEED) > 0.3) L.push('T ' + dec(p.trim, 1));
     const rowY = i => yb + fs * 1.5 + 8 + i * (small + 4), topY = yb - fs * 0.8 - 10;
     L.forEach((s, i) => text(s, xl(rowY(i)), rowY(i), small));
+    const WHAT = { 'α': ['ÁNGULO DE ATAQUE', 'Grados entre el ala y el aire. Para apontar, 8,1'], M: ['MACH', 'Fracción de la velocidad del sonido'], G: ['CARGA', 'Veces tu peso. Por encima de 7 se estrecha la vista'], ' ': ['CARGA MÁXIMA', 'La mayor de este vuelo'], T: ['COMPENSADOR', 'Ángulo que mantiene sin tocar la palanca'], R: ['RADIOALTÍMETRO', 'Pies sobre el agua o la cubierta'], C: ['TU BARCO', 'Distancia en millas'] };
+    L.forEach((s, i) => { const k = WHAT[s[0]]; if (k) tip(xl(rowY(i)) - 2, rowY(i) - 8, 64, 16, k[0], k[1]); });
     text((p.vs >= 0 ? '+' : '−') + fmt(Math.abs(Math.round(p.vs / FT * 6) * 10)), xr(topY), topY, small, 'right');
     const low = ft < 5000 ? 'R ' + fmt(onOwnDeck(p) ? Math.max(0, (p.z - Sim.REST - DECK.z) / FT) : ft) : '', home = shipFar(p, st.own) / NM, R2 = [low, 'CASA ' + dec(home, 1)]; if (narrow || p.fuel < 1400) R2.push('COMB ' + dec(p.fuel / 1000, 1) + ' t'); if (st.enemy && !st.enemy.sunk && st.mode === 'play') R2.push('RIVAL ' + dec(shipFar(p, st.enemy) / NM, 1));
     R2.forEach((s, i) => s && text(s, xr(rowY(i)), rowY(i), small, 'right'));
+    R2.forEach((s, i) => { if (!s) return; const k = s.startsWith('COMB') ? ['COMBUSTIBLE', 'Toneladas que quedan'] : s.startsWith('RIVAL') ? ['RIVAL', 'Distancia en millas'] : WHAT[s[0]]; if (k) tip(xr(rowY(i)) - 84, rowY(i) - 8, 86, 16, k[0], k[1]); });
+    tip(xr(topY) - 60, topY - 8, 62, 16, 'VARIÓMETRO', 'Pies por minuto que subes o bajas');
     if (air && !landing) text(ARMS[p.weapon] + ' ' + [p.rounds, p.rockets, p.bombs][p.weapon], bore[0], g.y1 - 12, small + 1, 'center');
     else if (air) text(ASSIST[p.assist], bore[0], g.y1 - 12, small + 1, 'center');
     if (air && !landing && p.assist) text('GAS ' + Math.round(p.speedHold / KT), xl(topY), topY, small);
@@ -2773,6 +2854,8 @@ void main() {
 
     // the light and the angle-of-attack lamps: beside the glass, or on a phone under it or to its left
     const lens = air && p.gearPos > 0.5 && a.d > 20 && a.d < 2700 && Math.abs(a.c) < 420 && Math.abs(a.off) < 0.7, tall = narrow && view.tall;
+    if (air && landing && !narrow) tip(g.x0 - 38, bore[1] + 5 * ppd - 34, 28, 68, 'ÁNGULO DE ATAQUE', 'Ámbar en el centro: vas a la velocidad justa');
+    if (lens && !narrow) tip(g.x0 - 156, bore[1] - 86, 104, 144, 'BOLA', 'Ámbar entre las verdes: en la senda. Roja: bajo');
     if (air && landing) drawIndexer(tall ? (lens ? 88 : g.x0 + 10) : narrow ? g.x0 + 16 : g.x0 - 24, tall ? (lens ? g.y1 + 44 : g.y1 - 40) : narrow ? g.y1 - 38 : bore[1] + 5 * ppd, deg, now);
     if (lens) drawLens(tall ? 38 : narrow ? g.x0 - 40 : g.x0 - 104, tall ? g.y1 + 44 : narrow ? bore[1] + 14 : bore[1] - 20, tall ? 0.62 : narrow ? 0.72 : 1, a, now);
     if (p.brakePos > 0.2) text('AEROFRENO', bore[0], g.y0 + 52, small, 'center');
@@ -2871,10 +2954,67 @@ void main() {
     text(Math.round(kt) + ' KT', x - w, y, s); text(fmt(ft) + ' FT', x + w, y, s, 'right'); text(String(Math.round((p.hdg / DEG + 360) % 360)).padStart(3, '0') + '°', x, y, s, 'center');
     text('α ' + dec(clamp(deg, -20, 60), 1), x - w, y + s + 5, 12); text('G ' + dec(p.nz, 1), x + w, y + s + 5, 12, 'right');
     if (p.state === 'fly' && Sim.landingLaw(p) && !p.wow) text(ASSIST[p.assist], x, y + s + 5, 12, 'center');
+    // what the panel would say, in one line
+    const lamp = (label, on, mid) => [label, on ? (mid ? C.lamp : '#7dffa8') : '#6f7d74'], row = [lamp('TREN', p.gearPos > 0.98, false), lamp(p.flap === 1 ? 'FLAPS ½' : 'FLAPS', p.flap > 0, p.flap === 1), lamp('GANCHO', p.hook, false), lamp('FRENO', p.brakePos > 0.2, true), ['MOTOR ' + Math.round(p.lever * 100) + ' %', p.ab > 0.02 ? C.lamp : '#e8efe9'], ['COMB ' + dec(p.fuel / 1000, 1) + ' t', p.fuel < 900 ? '#ff9a88' : '#e8efe9']];
+    ctx.font = `700 12px ${FONT_M}`; const gap = 16, wide = row.reduce((n, q) => n + ctx.measureText(q[0]).width + gap, -gap); let rx = x - wide / 2; const ry = y + s + 26;
+    ctx.fillStyle = 'rgba(14,16,14,.55)'; ctx.fillRect(rx - 10, ry - 10, wide + 20, 20);
+    for (const q of row) { text(q[0], rx, ry + 1, 12, 'left', q[1]); rx += ctx.measureText(q[0]).width + gap; ctx.font = `700 12px ${FONT_M}`; }
+  }
+
+  // ----- the controls on the panel: a name and a state by each, a ring under the mouse, and what else the mouse points at -----
+  const SWITCH = {
+    gear: ['TREN', 'Tren de aterrizaje', 'G', p => p.gear ? 'ABAJO' : 'ARRIBA', p => p.gear],
+    flaps: ['FLAPS', 'Flaps: arriba, medio, todo', 'F', p => FLAPS[p.flap], p => p.flap > 0],
+    assist: ['AYUDA', 'Ayuda: gas automático y senda', 'T', p => Sim.landingLaw(p) ? ASSIST[p.assist] : p.assist ? 'GAS AUTO' : 'MANUAL', p => p.assist > 0],
+    salute: ['CATAPULTA', 'Saludo: dispara la catapulta', 'Intro', p => p.state !== 'cat' ? '—' : !p.ready ? 'ESPERA' : p.n < 0.93 ? 'SIN MOTOR' : 'LISTA', p => p.state === 'cat' && p.ready && p.n >= 0.93],
+    hook: ['GANCHO', 'Gancho de apontaje', 'H', p => p.hook ? 'ABAJO' : 'ARRIBA', p => p.hook],
+    weapon: ['ARMA', 'Selector de armas', 'X', p => ARMS[p.weapon], () => false],
+    dump: ['VACIAR', 'Vaciado de combustible', 'J', p => p.dump ? 'ABIERTO' : 'CERRADO', p => p.dump],
+    auto: ['AUTO', 'Apontaje automático: vuelve y aterriza solo', 'Y', () => ui.land ? 'ATERRIZA' : 'APAGADO', () => ui.land]
+  };
+  const leverAngles = p => ({ gear: p.gear ? -0.7 : 0.7, hook: p.hook ? -0.7 : 0.7, flaps: [0.7, 0, -0.7][p.flap], assist: [0.7, 0, -0.7][p.assist], weapon: [0.7, 0, -0.7][p.weapon], dump: p.dump ? -0.7 : 0.7, salute: 0, auto: 0 });
+  let spots = [], tips = [];
+  const tip = (x, y, w, h, title, body) => tips.push({ x, y, w, h, title, body });
+  function switchAt(x, y) { let best = null, bd = 1; for (const q of spots) { const d = Math.max(Math.abs(x - q.x) / q.w, Math.abs(y - q.y) / q.h); if (d < bd) { bd = d; best = q.k; } } return best; }
+  function tipAt(x, y) { for (let i = tips.length - 1; i >= 0; i--) { const t = tips[i]; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t; } return null; }
+  function drawSwitches(p) {
+    const H = fx.head || [0, 0, 0], spot = (x, y, z) => toward(unit(inBody(p, x - H[0], y - H[1], z - H[2])));
+    spots = [];
+    for (const s of Gfx.SWITCHES) {
+      const side = Math.sign(s.y), q = spot(s.x, s.y + side * 0.040, s.z), t = spot(s.x, s.y + side * 0.070, s.z); if (!q || !t) continue;
+      const m = cam.F / Math.hypot(s.x, s.y, s.z), L = SWITCH[s.k], on = L[4](p), size = clamp(m * 0.0085, 8, 13), w = m * 0.074, h = m * 0.022;      // pixels to a metre at that distance
+      if (q[0] < -80 || q[0] > view.w + 80 || q[1] < -40 || q[1] > view.h + 40) continue;
+      spots.push({ k: s.k, x: q[0], y: q[1], w, h });
+      if (ui.hover === s.k) { const b = new Path2D(); b.rect(q[0] - w, q[1] - h, 2 * w, 2 * h); ink(b, C.lamp, 2); }
+      text(L[0], t[0], t[1] - size * 0.62, size, 'center', C.lamp); text(L[3](p), t[0], t[1] + size * 0.62, size, 'center', on ? '#7dffa8' : '#e8efe9');
+    }
+    // the rest of what is in the cockpit, for the mouse to ask about
+    const quad = (k, title, body) => { const [a, b, z0, z1] = Gfx.SCREENS[k], c = [spot(Gfx.panelX(z1), a, z1), spot(Gfx.panelX(z0), b, z0)]; if (c[0] && c[1]) tip(c[0][0], c[0][1], c[1][0] - c[0][0], c[1][1] - c[0][1], title, body); };
+    quad('left', 'MOTORES', 'Vueltas, gas, poscombustión, empuje y combustible'); quad('centre', 'SITUACIÓN', 'Tu barco en ámbar, el rival y sus bombarderos en rojo'); quad('right', 'ARMAS', 'Munición y estado de tren, flaps y gancho'); quad('strip', 'LUCES', 'Tren, flaps, gancho y avisos');
+    const knob = (x, y, z, title, body) => { const q = spot(x, y, z), r = cam.F * 0.06; if (q) tip(q[0] - r, q[1] - r, 2 * r, 2 * r, title, body); };
+    knob(0.36, 0, -0.44, 'PALANCA', 'Flechas, ratón con M o joystick'); knob(0.10 + 0.22 * p.lever, -0.36, -0.50, 'MANDO DE GASES', 'W y S, o la rueda del ratón');
+  }
+  // What the mouse is on: a line or two by the pointer. With L, every name at once.
+  function drawTips() {
+    if (ui.labels) {
+      const put = [];                                    // a name that would cover another moves up a line
+      for (const t of tips) {
+        ctx.font = `700 10px ${FONT_M}`; const w = ctx.measureText(t.title).width + 8, x = clamp(t.x + t.w / 2 - w / 2, 2, view.w - w - 2); let y = Math.max(view.top + 8, t.y - 9);
+        for (let i = 0; i < 6 && put.some(q => x < q[0] + q[2] + 2 && x + w + 2 > q[0] && Math.abs(y - q[1]) < 15); i++) y -= 15;
+        put.push([x, y, w]); ctx.fillStyle = 'rgba(14,16,14,.8)'; ctx.fillRect(x, y - 7, w, 14); text(t.title, x + 4, y + 1, 10, 'left', C.lamp);
+      }
+    }
+    if (!ui.point || look.drag) return;
+    const [mx, my] = ui.point, k = ui.hover, t = k ? null : tipAt(mx, my); if (!k && !t) return;
+    const a = k ? SWITCH[k][1] : t.title, b = k ? 'Clic o tecla ' + SWITCH[k][2] : t.body; ctx.font = `700 12px ${FONT_M}`;
+    const w = Math.max(ctx.measureText(a).width, ctx.measureText(b).width) + 18, x = clamp(mx + 16, 4, view.w - w - 4), y = clamp(my + 22, view.top + 4, view.h - 44);
+    ctx.fillStyle = 'rgba(14,16,14,.92)'; ctx.fillRect(x, y, w, 40); const e = new Path2D(); e.rect(x, y, w, 40); ink(e, C.lamp, 1);
+    text(a, x + 9, y + 13, 12, 'left', C.lamp); text(b, x + 9, y + 29, 11, 'left', '#e8efe9', 400);
   }
 
   // One line of plain advice, only when there is something to do about it.
   function drawPrompt(p, a, y, now) {
+    if (ui.land) { const s = 'APONTAJE AUTOMÁTICO: ' + ({ home: 'VUELTA AL BARCO', final: 'EN LA SENDA', around: 'OTRA VUELTA', taxi: 'RODANDO A LA CATAPULTA' }[state.ap.phase] || 'EN MARCHA') + ' · CUALQUIER MANDO LO QUITA', size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', '#7dffa8'); y = -99; }
     let s = '', bad = false; const key = view.touch ? { h: '', g: '', f: '' } : { h: 'H ', g: 'G ', f: 'F ' }, play = ui.mode === 'play', kt = p.kcas / KT;
     const flying = p.state === 'fly' && !p.wow, rel = Math.hypot(p.vx - Math.sin(state.own.hdg) * state.own.v, p.vy - Math.cos(state.own.hdg) * state.own.v);
     if (p.state === 'cat') s = !p.ready ? 'EN CATAPULTA · REPOSTANDO Y REARMANDO' : p.n < 0.93 ? (view.touch ? 'SUBE EL MOTOR AL TOPE' : 'W: MOTOR AL TOPE') : view.touch ? 'PULSA SALUDA Y SALES' : 'INTRO: SALUDA Y SALES';
@@ -2902,7 +3042,7 @@ void main() {
     }
     ctx.font = `700 12px ${FONT_M}`;
     fx.toasts.forEach((t, i) => {
-      const y = view.top + (view.w < 620 || ui.outside ? 62 : 14) + i * 20, w = ctx.measureText(t.text).width + 16;
+      const y = view.top + (ui.outside ? 88 : view.w < 620 ? 62 : 14) + i * 20, w = ctx.measureText(t.text).width + 16;
       ctx.globalAlpha = Math.min(1, t.life / 0.5); ctx.fillStyle = 'rgba(14,16,14,.62)'; ctx.fillRect(view.w / 2 - w / 2, y - 9, w, 18);
       text(t.text, view.w / 2, y + 1, 12, 'center', t.bad ? '#ff9a88' : C.lamp);
     });
@@ -2985,7 +3125,6 @@ void main() {
       const P = (x, y, z) => { const q = Sim.bodyPoint(p, [x, y, z]); return [q.x, q.y, q.z]; };
       if (p.ab > 0.02) for (const s of [-0.56, 0.56]) for (let i = 0; i < 9; i++) { const k = 1 - i / 9, q = P(-7.25 - i * (0.25 + 0.42 * p.ab), s, -0.17), r = 0.30 + 0.34 * k + 0.05 * Math.random(); Gfx.sprite(q[0], q[1], q[2], r, [0.85 * k, 0.42 * k, 0.16 * k, 0]); if (i % 2 === 0) Gfx.sprite(q[0], q[1], q[2], r * 0.45, [0.5 * k, 0.55 * k, 0.75 * k, 0]); }
       if (p.state === 'fly' && p.nz > 4) { const v = clamp((p.nz - 4) / 3, 0, 1) * 0.32; for (const s of [-5.7, 5.7]) Gfx.streak(P(-1.5, s, 0.05), P(-15, s, -0.4), 0.12, [v, v, v, v]); }
-      if (p.hookPos > 0.3) Gfx.streak(P(-4.4, 0, -0.85), P(-4.4 - 2.2 * p.hookPos, 0, -0.85 - 1.9 * p.hookPos), 0.07, [0.1, 0.1, 0.1, 1]);
       if (p.wire) { const i = Sim.WIRES[p.wire - 1], k = Sim.bodyPoint(p, Sim.AF.hook); for (const s of [-17, 17]) { const q = Sim.landPoint(own, i, s); Gfx.streak([q.x, q.y, Sim.deckHeight(sw, i, 0) + 0.1], [k.x, k.y, k.z + 0.1], 0.05, [0.03, 0.03, 0.03, 1]); } }
     }
   }
@@ -2997,13 +3136,16 @@ void main() {
     if (view.ok && !Gfx.lost) {
       paintFx(p, own, sw, back);
       if (!ui.outside) { panelT -= dt; if (panelT <= 0) { panelT = 0.11; drawPanel(p); } }
-      Gfx.render({ cam, t: state.t, own, foe, foes, sw, plane: p.state === 'dead' ? null : p, sea: state.sea, wave: state.wave || 1, inside: !ui.outside && p.state !== 'dead', head: fx.head || [0, 0, 0], jbd: p.state === 'cat' || p.state === 'stroke' });
+      Gfx.render({ cam, t: state.t, own, foe, foes, sw, plane: p.state === 'dead' ? null : p, sea: state.sea, wave: state.wave || 1, inside: !ui.outside && p.state !== 'dead', levers: leverAngles(p), head: fx.head || [0, 0, 0], jbd: p.state === 'cat' || p.state === 'stroke' });
     }
     if (cv.width !== view.cw || cv.height !== view.ch) { cv.width = view.cw; cv.height = view.ch; }
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    ctx.clearRect(0, 0, view.w, view.h); ctx.lineJoin = 'round';
+    ctx.clearRect(0, 0, view.w, view.h); ctx.lineJoin = 'round'; tips = [];
+    const inside = !ui.outside && p.state !== 'dead' && ui.mode !== 'title';
+    if (inside) drawSwitches(p); else spots = [];
     if (p.state !== 'dead' && ui.mode !== 'title') drawHud(p, now);
     else if (p.state !== 'dead' && view.w > 900) drawHud(p, now);
+    if (ui.mode === 'play' && p.state !== 'dead') drawTips();
     if ((view.tall || view.h < 460 || ui.outside) && ui.mode === 'play' && p.state !== 'dead') { const r = view.tall ? 34 : 30, x = view.w - r - 10, y = view.top + r + 6; ctx.fillStyle = 'rgba(6,12,9,.62)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); drawScope(ctx, p, x, y, r, false); }
     // sight narrows and greys as blood leaves the head
     const grey = clamp((p.strain - 0.35) / 0.8, 0, 1), out = p.out > 0 ? 1 : 0;
@@ -3083,7 +3225,7 @@ void main() {
       else if (e.type === 'waveoff') note(1, 'F');
       else if (e.type === 'again') { fx.gmax = 1; fx.call = null; banner('Otra pasada: en la senda, con todo fuera'); }
       else if (e.type === 'bolter') { note(2.5, 'B'); banner('Largo: ningún cable. Motor y otra vuelta', true); }
-      else if (e.type === 'trap') { credit(e.pay); fx.shake = 1; Snd.trap(); note(POINTS[e.mark], String(e.wire)); banner(passNote(e) + (e.pay ? ' · +' + e.pay + ' €' : ''), e.mark < 3, true); }
+      else if (e.type === 'trap') { credit(e.pay); fx.shake = 1; Snd.trap(); note(POINTS[e.mark], ui.land ? 'A' : String(e.wire)); banner(passNote(e) + (e.pay ? ' · +' + e.pay + ' €' : ''), e.mark < 3, true); }
       else if (e.type === 'parked') { if (e.towed) fx.tow = 0.7; else if (e.pay) { credit(e.pay); toast('AL MILÍMETRO +' + e.pay + ' €'); } }
       else if (e.type === 'lost') {
         fx.shake = 1; fx.flash = 1; Snd.boom(); puff('flash', e.x, e.y, e.z, 9, 0.8, 6, 10); puff(e.why === 'agua' ? 'foam' : 'smoke', e.x, e.y, Math.max(1, e.z), 9, 4, 12, 14);
@@ -3127,9 +3269,9 @@ void main() {
   }
 
   // ----- keys -----
-  const VIEW_KEYS = ['home', 'zoom', 'view'];
+  const VIEW_KEYS = ['home', 'zoom', 'view', 'labels', 'auto', 'mouse'];
   // Touching any flight control takes the plane back from the scripted pilot.
-  function takeOver(k) { if (ui.auto && !VIEW_KEYS.includes(k)) { ui.auto = false; paintOptions(); banner('Tienes el avión'); } }
+  function takeOver(k) { if ((ui.auto || ui.land) && !VIEW_KEYS.includes(k)) { ui.auto = ui.land = false; paintOptions(); banner('Tienes el avión'); } }
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (performance.now() - (mouse.escT || -1e9) < 400) return;      // the same press that has just freed the mouse and paused
@@ -3166,16 +3308,31 @@ void main() {
     if (mouse.on) { takeOver('fire'); if (e.button === 2) flick('weapon'); else { mouse.fire = true; tapped.add('fire'); } return; }      // a tap shorter than a picture still counts
     cv.focus({ preventScroll: true });
     if (look.drag) return;
+    const [x, y] = spotOf(e); click = e.button === 0 ? { x, y, t: performance.now(), k: switchAt(x, y) } : null;
     look.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* capture is a nicety */ }
   });
+  // A press that does not travel is a click: on a control it works it, on nothing it brings the eyes back to the front.
+  let click = null;
+  const spotOf = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener('pointerleave', () => { ui.point = null; ui.hover = null; });
   cv.addEventListener('pointermove', e => {
-    if (!look.drag || e.pointerId !== look.drag.id) return;
+    const [x, y] = spotOf(e); ui.point = e.pointerType === 'touch' ? null : [x, y];
+    if (click && Math.hypot(x - click.x, y - click.y) > 6) click = null;
+    ui.hover = mouse.on || !playing() || (look.drag && !click) ? null : switchAt(x, y); cv.style.cursor = ui.hover ? 'pointer' : '';
+    if (!look.drag || e.pointerId !== look.drag.id || click) return;
     look.yaw = clamp(look.yaw + (e.clientX - look.drag.x) * 0.006, ui.outside ? -9 : -2.5, ui.outside ? 9 : 2.5);
     look.pitch = clamp(look.pitch - (e.clientY - look.drag.y) * 0.006, -0.95, 1.3);
     look.drag.x = e.clientX; look.drag.y = e.clientY;
   });
-  const letGo = e => { mouse.fire = false; if (!look.drag || e.pointerId !== look.drag.id) return; look.drag = null; if (!ui.outside) look.yaw = look.pitch = 0; };
+  const letGo = e => {
+    mouse.fire = false; if (!look.drag || e.pointerId !== look.drag.id) return; look.drag = null;
+    if (click && e.type === 'pointerup' && playing() && performance.now() - click.t < 700) {
+      if (click.k) { takeOver(click.k); flick(click.k); if (!['auto', 'salute'].includes(click.k)) Snd.clunk(); }
+      else if (!ui.outside) look.yaw = look.pitch = 0;
+    }
+    click = null;
+  };
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(t, letGo);
   cv.addEventListener('contextmenu', e => e.preventDefault());
   // The wheel moves the lever. Like the keys, it stops at full dry power and needs a second push to go through.
@@ -3274,7 +3431,7 @@ void main() {
   function resetBoard() {
     fx.puffs = []; fx.toasts = []; fx.call = null; fx.shake = fx.flash = fx.fade = fx.tow = 0; fx.gmax = 1;
     look.yaw = look.pitch = look.y = look.p = 0; look.home = false; look.drag = null; chase.on = false;
-    ui.outside = ui.zoom = ui.auto = false; prev = null; acc = 0; board.length = 0; paintBoard();
+    ui.outside = 0; ui.zoom = ui.auto = ui.land = false; ui.hover = null; look.yaw = look.pitch = 0; prev = null; acc = 0; board.length = 0; paintBoard();
     dropInput();
   }
   const seed = () => (Date.now() >>> 0) || 1;
@@ -3452,7 +3609,8 @@ void main() {
       acc += dt;
       let n = 0;
       while (acc >= STEP && n++ < 8) {
-        const p = state.plane, scripted = state.mode === 'demo' || ui.auto;
+        const p = state.plane, scripted = state.mode === 'demo' || ui.auto || ui.land;
+        if (ui.land && p.state !== 'fly') { ui.land = false; if (p.state === 'cat') banner('En la catapulta. Tienes el avión', false, true); }
         prev = { x: p.x, y: p.y, z: p.z, f: p.f, u: p.u };
         Sim.step(state, scripted ? Sim.autopilot(state) : stepInput(n === 1, STEP), STEP);
         acc -= STEP;

@@ -274,17 +274,29 @@ void main() {
       m.fan(oval(-7.0, 0.38, 0.16, -0.50, s * 0.56, 1), [0.05, 0.05, 0.05]);
       m.tri(P3(6.0, 0.52, 0.22), P3(1.6, 1.95, 0.16), P3(1.2, 1.1, 0.16), light);                                         // leading-edge extension
       const tipIn = o.fold ? 3.5 : 5.7;
-      const we = y => 1.7 - (y - 1.3) * 0.5, te = y => -2.7 + (y - 1.3) * 0.12;
+      const we = y => 1.7 - (y - 1.3) * 0.5, te = y => -2.7 + (y - 1.3) * 0.12 + (o.live ? FLAP_CHORD : 0);
       m.quad(P3(we(1.2), 1.2, 0.16), P3(we(tipIn), tipIn, 0.08), P3(te(tipIn), tipIn, 0.08), P3(te(1.2), 1.2, 0.14), paint);
       if (o.fold) m.quad(P3(we(3.5), 3.5, 0.08), P3(we(5.7), 3.35, 2.25), P3(te(5.7), 3.35, 2.25), P3(te(3.5), 3.5, 0.08), light);
       else m.bar(P3(0.6, 5.72, 0.05), P3(-2.6, 5.72, 0.05), 0.09, light);
-      m.quad(P3(-4.4, 1.2, -0.05), P3(-6.4, 3.4, -0.1), P3(-7.5, 3.4, -0.1), P3(-6.6, 1.1, -0.05), light);                   // stabilators
+      if (!o.live) m.quad(P3(-4.4, 1.2, -0.05), P3(-6.4, 3.4, -0.1), P3(-7.5, 3.4, -0.1), P3(-6.6, 1.1, -0.05), light);       // stabilators
       m.quad(P3(-2.4, 0.95, 0.42), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-5.9, 0.95, 0.34), paint);                 // canted fins
       m.quad(P3(-4.75, 1.80, 2.65), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-6.07, 1.80, 2.65), o.badge || dark);
       if (o.stores) { m.bar(P3(1.6, 3.3, -0.55), P3(-1.4, 3.3, -0.55), 0.2, light); m.bar(P3(0.4, 3.3, -0.4), P3(-0.8, 3.3, 0.05), 0.07, dark); m.bar(P3(1.3, 2.2, -0.62), P3(-1.1, 2.2, -0.62), 0.17, [0.30, 0.34, 0.26]); m.bar(P3(0.4, 2.2, -0.45), P3(-0.6, 2.2, 0.05), 0.07, dark); }
     }
     if (o.gear) gearLegs(m);
   }
+  // The parts of our own jet that move, each built round its hinge: where the hinge is, and the shape from there.
+  const FLAP_CHORD = 0.8, wingZ = y => 0.16 - (y - 1.2) * 0.0178, wingTE = y => -2.7 + (y - 1.3) * 0.12;
+  const HINGE = { stab: [-5.9, 0, -0.07], flap: [wingTE(2.35) + FLAP_CHORD, 0, wingZ(2.35)], ail: [wingTE(4.6) + FLAP_CHORD, 0, wingZ(4.6)], hook: [-5.6, 0, -0.74], brake: [-2.7, 0, 0.575], nose: [5.0, 0, -0.8], main: [-0.35, 0, -0.75] };
+  const PARTS = {
+    stab: (m, s) => { const H = HINGE.stab, q = (x, y, z) => [x - H[0], y * s, z - H[2]]; m.quad(q(-4.4, 1.2, -0.05), q(-6.4, 3.4, -0.1), q(-7.5, 3.4, -0.1), q(-6.6, 1.1, -0.05), [0.64, 0.68, 0.71]); },
+    flap: (m, s) => { const H = HINGE.flap, q = (x, y) => [x - H[0], y * s, wingZ(y) - H[2]]; m.quad(q(wingTE(1.25) + FLAP_CHORD, 1.25), q(wingTE(3.45) + FLAP_CHORD, 3.45), q(wingTE(3.45), 3.45), q(wingTE(1.25), 1.25), [0.52, 0.56, 0.59]); },
+    ail: (m, s) => { const H = HINGE.ail, q = (x, y) => [x - H[0], y * s, wingZ(y) - H[2]]; m.quad(q(wingTE(3.55) + FLAP_CHORD, 3.55), q(wingTE(5.7) + FLAP_CHORD, 5.7), q(wingTE(5.7), 5.7), q(wingTE(3.55), 3.55), [0.52, 0.56, 0.59]); },
+    hook: m => { m.bar([0, 0, 0], [-2.1, 0, 0], 0.05, [0.16, 0.16, 0.16]); m.bar([-2.1, 0, 0], [-2.26, 0, -0.06], 0.075, [0.85, 0.85, 0.82]); },
+    brake: m => m.quad([0, -0.42, 0], [0, 0.42, 0], [-1.6, 0.36, 0], [-1.6, -0.36, 0], [0.50, 0.54, 0.57]),
+    nose: m => { const strut = [0.75, 0.76, 0.75]; m.bar([0, 0, 0], [0, 0, -0.9], 0.07, strut); m.bar([-0.4, 0, -0.05], [0, 0, -0.65], 0.04, strut); wheel(m, 0, -0.17, -0.92, 0.29, 0.09); wheel(m, 0, 0.17, -0.92, 0.29, 0.09); },
+    main: (m, s) => { const strut = [0.75, 0.76, 0.75]; m.bar([0.15, s * 0.95, 0], [-0.15, s * 1.42, -0.85], 0.08, strut); m.bar([-0.15, s * 1.42, -0.85], [-0.55, s * 1.0, -0.05], 0.05, strut); wheel(m, -0.15, s * 1.55, -0.80, 0.37, 0.14); }
+  };
   function gearLegs(m) {
     const strut = [0.75, 0.76, 0.75];
     m.bar([5.0, 0, -0.8], [5.0, 0, -1.7], 0.07, strut); m.bar([4.6, 0, -0.85], [5.0, 0, -1.45], 0.04, strut);
@@ -337,9 +349,22 @@ void main() {
   // ----- the cockpit, in metres from the pilot's eye: forward, right, up -----
   const PANEL = { x: 0.64, lean: 0.06 };
   const SCREENS = { left: [-0.292, -0.118, -0.412, -0.238], centre: [-0.092, 0.092, -0.470, -0.286], right: [0.118, 0.292, -0.412, -0.238], strip: [-0.092, 0.092, -0.270, -0.214] };
+  const panelX = z => PANEL.x - PANEL.lean * (z + 0.2) / 0.25;
+  // The controls a hand can reach on the front panel: what it works, where it is and what it looks like.
+  const RED = [0.80, 0.17, 0.12], YELLOW = [0.88, 0.71, 0.12], STEEL = [0.78, 0.79, 0.76];
+  const SWITCHES = [['gear', -0.345, -0.215, 'handle', RED], ['flaps', -0.345, -0.262, 'toggle', STEEL], ['assist', -0.345, -0.309, 'toggle', STEEL], ['salute', -0.345, -0.356, 'button', YELLOW],
+    ['hook', 0.345, -0.215, 'handle', YELLOW], ['weapon', 0.345, -0.262, 'toggle', STEEL], ['dump', 0.345, -0.309, 'toggle', RED], ['auto', 0.345, -0.356, 'button', [0.25, 0.72, 0.42]]].map(([k, y, z, kind, col]) => ({ k, y, z, kind, col, x: panelX(z) - 0.005 }));
+  // A lever is built pointing at the pilot from its pivot, so that turning it moves its tip up or down.
+  function switchMesh(m, s) {
+    if (s.kind === 'handle') { m.bar([0, 0, 0], [-0.018, 0, 0], 0.004, STEEL); m.box(-0.030, -0.016, -0.019, 0.019, -0.0075, 0.0075, s.col); }
+    else if (s.kind === 'toggle') { m.bar([0, 0, 0], [-0.016, 0, 0], 0.003, STEEL); m.box(-0.023, -0.015, -0.0055, 0.0055, -0.0055, 0.0055, s.col); }
+    else m.box(-0.007, 0, -0.016, 0.016, -0.011, 0.011, s.col);
+  }
   function cockpit(m) {
     const black = [0.080, 0.084, 0.084], grey = [0.21, 0.225, 0.225], edge = [0.30, 0.31, 0.31], trim = [0.115, 0.12, 0.12];
-    const px = z => PANEL.x - PANEL.lean * (z + 0.2) / 0.25;
+    const px = panelX;
+    // a dark plate behind every control
+    for (const s of SWITCHES) { const e = 0.021, a = Math.min(s.y - 0.033, s.y + Math.sign(s.y) * 0.112), b = Math.max(s.y + 0.033, s.y + Math.sign(s.y) * 0.112); m.quad([px(s.z + e) - 0.003, a, s.z + e], [px(s.z + e) - 0.003, b, s.z + e], [px(s.z - e) - 0.003, b, s.z - e], [px(s.z - e) - 0.003, a, s.z - e], black); m.box(s.x - 0.004, s.x + 0.002, s.y - 0.009, s.y + 0.009, s.z - 0.009, s.z + 0.009, trim); }
     // glare shield, curved from side to side
     const arc = (x, r, h, n) => { const o = []; for (let i = 0; i <= 14; i++) { const t = i / 14 * 2 - 1; o.push([x - n * t * t, r * t, h - 0.055 * t * t * t * t]); } return o; };
     m.loft([arc(1.45, 0.30, -0.365, 0.12), arc(1.20, 0.37, -0.290, 0.12), arc(0.92, 0.42, -0.226, 0.10), arc(0.60, 0.44, -0.182, 0.06)], black, false);
@@ -361,7 +386,7 @@ void main() {
       m.quad([0.55, s * 0.24, -0.60], [-0.6, s * 0.24, -0.60], [-0.6, s * 0.47, -0.60], [0.55, s * 0.47, -0.60], trim);
       // rows of switches on the side consoles, and dials at the foot of the panel
       for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const x = 0.42 - i * 0.09, y = s * (0.29 + j * 0.06); m.box(x - 0.034, x + 0.034, y - 0.024, y + 0.024, -0.60, -0.596, grey); if ((i + j) % 3) m.box(x - 0.006, x + 0.006, y - 0.004, y + 0.004, -0.596, -0.575, edge); else m.box(x - 0.012, x + 0.012, y - 0.012, y + 0.012, -0.596, -0.582, black); }
-      for (const [y, z] of [[0.345, -0.27], [0.345, -0.34], [0.345, -0.41], [0.16, -0.475], [0.235, -0.475], [0.31, -0.475]]) { const ring = (r, d) => { const o = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; o.push([px(z + r * Math.sin(a)) - d, s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; }; m.fan(ring(0.027, 0.004), edge); m.fan(ring(0.023, 0.006), [0.03, 0.035, 0.035]); const h = 0.6 + z * 9 + s; m.bar([px(z) - 0.008, s * y, z], [px(z) - 0.008, s * y + 0.018 * Math.sin(h), z + 0.018 * Math.cos(h)], 0.0012, [0.85, 0.87, 0.80]); }
+      for (const [y, z] of [[0.16, -0.475], [0.235, -0.475], [0.31, -0.475]]) { const ring = (r, d) => { const o = []; for (let i = 0; i < 12; i++) { const a = i / 12 * 6.2832; o.push([px(z + r * Math.sin(a)) - d, s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; }; m.fan(ring(0.027, 0.004), edge); m.fan(ring(0.023, 0.006), [0.03, 0.035, 0.035]); const h = 0.6 + z * 9 + s; m.bar([px(z) - 0.008, s * y, z], [px(z) - 0.008, s * y + 0.018 * Math.sin(h), z + 0.018 * Math.cos(h)], 0.0012, [0.85, 0.87, 0.80]); }
     }
     // footwell, floor and the pilot's own legs
     m.quad([px(-0.62), -0.62, -0.62], [px(-0.62), 0.62, -0.62], [0.78, 0.62, -1.05], [0.78, -0.62, -1.05], trim); m.quad([0.78, -0.62, -1.05], [0.78, 0.62, -1.05], [-0.9, 0.62, -1.05], [-0.9, -0.62, -1.05], black);
@@ -400,8 +425,9 @@ void main() {
     T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
     const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
     build('own', m => carrier(m, LOOKS.own, true)); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
-    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, badge: [0.79, 0.63, 0.23] })); build('legs', gearLegs); build('bomber', bomber);
-    build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh);
+    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
+    for (const k in PARTS) { if (PARTS[k].length > 1) { build(k + 'L', m => PARTS[k](m, -1)); build(k + 'R', m => PARTS[k](m, 1)); } else build(k, PARTS[k]); }
+    build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh); for (const s of SWITCHES) build('sw_' + s.k, m => switchMesh(m, s));
     M.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     M.dyn = gl.createBuffer();
     return true;
@@ -492,7 +518,18 @@ void main() {
     gl.uniform1f(v.uGloss, 0.25);
     for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }
     const p = sc.plane;
-    if (p && !sc.inside) { const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.jet, mat); if (p.gearPos > 0.5) drawMesh(M.legs, mat); }
+    if (p && !sc.inside) {
+      const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.jet, mat);
+      // a part turned about the wing's own axis at its hinge: a positive angle lifts what is behind the hinge
+      const part = (name, H, a) => { const c = Math.cos(a), s = Math.sin(a), f = p.f, u = p.u; drawMesh(M[name], bodyMatrix([f[0] * c - u[0] * s, f[1] * c - u[1] * s, f[2] * c - u[2] * s], r, [u[0] * c + f[0] * s, u[1] * c + f[1] * s, u[2] * c + f[2] * s], p.x - cam.x + f[0] * H[0] + r[0] * H[1] + u[0] * H[2], p.y - cam.y + f[1] * H[0] + r[1] * H[1] + u[1] * H[2], p.z - cam.z + f[2] * H[0] + r[2] * H[1] + u[2] * H[2])); };
+      const sp = p.sp || 0, sr = p.sr || 0, flap = p.flapPos || 0, up = 1 - p.gearPos;
+      part('stabL', HINGE.stab, 0.30 * sp - 0.10 * sr); part('stabR', HINGE.stab, 0.30 * sp + 0.10 * sr);
+      part('flapL', HINGE.flap, -0.62 * flap); part('flapR', HINGE.flap, -0.62 * flap);
+      part('ailL', HINGE.ail, -0.30 * flap - 0.35 * sr); part('ailR', HINGE.ail, -0.30 * flap + 0.35 * sr);
+      part('hook', HINGE.hook, -1.11 * p.hookPos);
+      if (p.brakePos > 0.02) part('brake', HINGE.brake, 0.9 * p.brakePos);
+      if (p.gearPos > 0.03) { part('nose', HINGE.nose, -1.5 * up); part('mainL', HINGE.main, 1.45 * up); part('mainR', HINGE.main, 1.45 * up); }
+    }
     flushSprites(cam);
     if (sc.inside) drawCockpit(sc, L, sun);
   }
@@ -505,6 +542,11 @@ void main() {
     // stick and throttle move with the hands
     const b = 0.32 * p.sp, c = 0.32 * p.sr, su = unit([p.u[0] - p.f[0] * b + r[0] * c, p.u[1] - p.f[1] * b + r[1] * c, p.u[2] - p.f[2] * b + r[2] * c]), sr = unit(cross(p.f, su)), sf = cross(su, sr), o = at(0.36 - h[0] - 0.1 * b, -h[1] + 0.1 * c, -0.52 - h[2]);
     drawMesh(M.stick, bodyMatrix(sf, sr, su, o[12], o[13], o[14])); drawMesh(M.lever, at(0.10 + 0.22 * p.lever - h[0], -0.36 - h[1], -0.54 - h[2]));
+    // the controls on the panel stand as the hand left them
+    for (const s of SWITCHES) {
+      const a = ((sc.levers && sc.levers[s.k]) || 0) + (s.kind === 'button' ? 0 : 0.3), ca = Math.cos(a), sa = Math.sin(a), f1 = [p.f[0] * ca - p.u[0] * sa, p.f[1] * ca - p.u[1] * sa, p.f[2] * ca - p.u[2] * sa], u1 = [p.u[0] * ca + p.f[0] * sa, p.u[1] * ca + p.f[1] * sa, p.u[2] * ca + p.f[2] * sa], o = at(s.x - h[0], s.y - h[1], s.z - h[2]);
+      drawMesh(M['sw_' + s.k], bodyMatrix(f1, r, u1, o[12], o[13], o[14]));
+    }
     // the glass itself: a breath of green
     const q = (x, y, z) => [p.f[0] * x + r[0] * y + p.u[0] * z, p.f[1] * x + r[1] * y + p.u[1] * z, p.f[2] * x + r[2] * y + p.u[2] * z], a = [[0.56 - h[0], -0.142 - h[1], -0.175 - h[2]], [0.56 - h[0], 0.142 - h[1], -0.175 - h[2]], [0.50 - h[0], 0.142 - h[1], 0.088 - h[2]], [0.50 - h[0], -0.142 - h[1], 0.088 - h[2]]].map(k => q(...k)), arr = [];
     for (const i of [0, 1, 2, 0, 2, 3]) arr.push(...a[i], 0, 0, 0, 0.012, 0.045, 0.03, 0.05);
@@ -513,5 +555,5 @@ void main() {
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 40, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 40, 12); gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 40, 24); gl.drawArrays(gl.TRIANGLES, 0, 6);
     gl.disable(gl.BLEND); gl.depthMask(true);
   }
-  return { init, size, finish, repaint, panel, render, sprite, streak, shadow, SCREENS, get lost() { return !gl || gl.isContextLost(); } };
+  return { init, size, finish, repaint, panel, render, sprite, streak, shadow, SCREENS, SWITCHES, panelX, get lost() { return !gl || gl.isContextLost(); } };
 })();

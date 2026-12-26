@@ -26,7 +26,13 @@
     }
     const narrow = view.w < 620 || view.h < 460, away = !g || bore[0] < 40 || bore[0] > view.w - 40 || bore[1] < 40 || bore[1] > view.h - 40;
     if (narrow && g) { const hw = Math.min(view.w / 2 - 10, 190), my = bore[1]; g.x0 = bore[0] - hw; g.x1 = bore[0] + hw; g.y0 = Math.max(view.top + 4, my - 118); g.y1 = Math.min(view.tall ? view.h - 330 : view.h - 26, my + 150, g.y1 + 4); g.pts = null; }
-    if (ui.outside || away) { drawVisor(p, kt, ft, deg); return drawPrompt(p, a, view.h * (view.tall ? 0.5 : 0.72), now); }
+    if (ui.outside || away) {
+      drawVisor(p, kt, ft, deg);
+      // the light and the angle lamps come along outside, so a landing can be flown from there
+      if (air && landing) drawIndexer(view.w / 2 - 300, view.top + 96, deg, now);
+      if (air && p.gearPos > 0.5 && a.d > 20 && a.d < 2700 && Math.abs(a.c) < 420 && Math.abs(a.off) < 0.7) drawLens(view.w / 2 - 380, view.top + 108, 0.8, a, now);
+      return drawPrompt(p, a, view.tall ? view.h * 0.5 : view.h - 58, now);
+    }
 
     ctx.save();
     if (g.pts) { ctx.beginPath(); g.pts.forEach((q, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, q[0], q[1])); ctx.closePath(); ctx.clip(); }
@@ -57,12 +63,17 @@
     // speed on the left, height on the right, and the small print under them
     const fs = narrow ? 13 : 15, small = narrow ? 11 : 12, xl = y => edge(y, 0) + 10, xr = y => edge(y, 1) - 10, boxed = (x, value, right) => { const w = fs * 3.7, x0 = right ? x - w : x, b = new Path2D(); b.rect(x0, yb - fs * 0.8, w, fs * 1.6); ink(b, C.hud, 1.4); text(value, x0 + w - 5, yb + 1, fs, 'right'); };
     boxed(xl(yb), String(Math.round(kt)), false); boxed(xr(yb), fmt(ft), true);
+    { const w = fs * 3.7, h = fs * 1.6; tip(xl(yb), yb - h / 2, w, h, 'VELOCIDAD', 'Nudos'); tip(xr(yb) - w, yb - h / 2, w, h, 'ALTITUD', 'Pies sobre el mar'); tip(path[0] - 17, path[1] - 13, 34, 26, 'VECTOR DE VUELO', 'Hacia dónde va de verdad el avión'); const tw = Math.min(g.x1 - g.x0 - 30, view.tall ? 230 : 300); tip((g.x0 + g.x1) / 2 - tw / 2, g.y0 + 2, tw, 34, 'RUMBO', 'En decenas de grados. El triángulo es tu barco'); }
     const L = ['α ' + dec(clamp(deg, -20, 60), 1), 'M ' + dec(p.mach, 2), 'G ' + dec(p.nz, 1)]; if (fx.gmax > 2.5) L.push('  ' + dec(fx.gmax, 1)); if (landing && Math.abs(p.trim - ONSPEED) > 0.3) L.push('T ' + dec(p.trim, 1));
     const rowY = i => yb + fs * 1.5 + 8 + i * (small + 4), topY = yb - fs * 0.8 - 10;
     L.forEach((s, i) => text(s, xl(rowY(i)), rowY(i), small));
+    const WHAT = { 'α': ['ÁNGULO DE ATAQUE', 'Grados entre el ala y el aire. Para apontar, 8,1'], M: ['MACH', 'Fracción de la velocidad del sonido'], G: ['CARGA', 'Veces tu peso. Por encima de 7 se estrecha la vista'], ' ': ['CARGA MÁXIMA', 'La mayor de este vuelo'], T: ['COMPENSADOR', 'Ángulo que mantiene sin tocar la palanca'], R: ['RADIOALTÍMETRO', 'Pies sobre el agua o la cubierta'], C: ['TU BARCO', 'Distancia en millas'] };
+    L.forEach((s, i) => { const k = WHAT[s[0]]; if (k) tip(xl(rowY(i)) - 2, rowY(i) - 8, 64, 16, k[0], k[1]); });
     text((p.vs >= 0 ? '+' : '−') + fmt(Math.abs(Math.round(p.vs / FT * 6) * 10)), xr(topY), topY, small, 'right');
     const low = ft < 5000 ? 'R ' + fmt(onOwnDeck(p) ? Math.max(0, (p.z - Sim.REST - DECK.z) / FT) : ft) : '', home = shipFar(p, st.own) / NM, R2 = [low, 'CASA ' + dec(home, 1)]; if (narrow || p.fuel < 1400) R2.push('COMB ' + dec(p.fuel / 1000, 1) + ' t'); if (st.enemy && !st.enemy.sunk && st.mode === 'play') R2.push('RIVAL ' + dec(shipFar(p, st.enemy) / NM, 1));
     R2.forEach((s, i) => s && text(s, xr(rowY(i)), rowY(i), small, 'right'));
+    R2.forEach((s, i) => { if (!s) return; const k = s.startsWith('COMB') ? ['COMBUSTIBLE', 'Toneladas que quedan'] : s.startsWith('RIVAL') ? ['RIVAL', 'Distancia en millas'] : WHAT[s[0]]; if (k) tip(xr(rowY(i)) - 84, rowY(i) - 8, 86, 16, k[0], k[1]); });
+    tip(xr(topY) - 60, topY - 8, 62, 16, 'VARIÓMETRO', 'Pies por minuto que subes o bajas');
     if (air && !landing) text(ARMS[p.weapon] + ' ' + [p.rounds, p.rockets, p.bombs][p.weapon], bore[0], g.y1 - 12, small + 1, 'center');
     else if (air) text(ASSIST[p.assist], bore[0], g.y1 - 12, small + 1, 'center');
     if (air && !landing && p.assist) text('GAS ' + Math.round(p.speedHold / KT), xl(topY), topY, small);
@@ -70,6 +81,8 @@
 
     // the light and the angle-of-attack lamps: beside the glass, or on a phone under it or to its left
     const lens = air && p.gearPos > 0.5 && a.d > 20 && a.d < 2700 && Math.abs(a.c) < 420 && Math.abs(a.off) < 0.7, tall = narrow && view.tall;
+    if (air && landing && !narrow) tip(g.x0 - 38, bore[1] + 5 * ppd - 34, 28, 68, 'ÁNGULO DE ATAQUE', 'Ámbar en el centro: vas a la velocidad justa');
+    if (lens && !narrow) tip(g.x0 - 156, bore[1] - 86, 104, 144, 'BOLA', 'Ámbar entre las verdes: en la senda. Roja: bajo');
     if (air && landing) drawIndexer(tall ? (lens ? 88 : g.x0 + 10) : narrow ? g.x0 + 16 : g.x0 - 24, tall ? (lens ? g.y1 + 44 : g.y1 - 40) : narrow ? g.y1 - 38 : bore[1] + 5 * ppd, deg, now);
     if (lens) drawLens(tall ? 38 : narrow ? g.x0 - 40 : g.x0 - 104, tall ? g.y1 + 44 : narrow ? bore[1] + 14 : bore[1] - 20, tall ? 0.62 : narrow ? 0.72 : 1, a, now);
     if (p.brakePos > 0.2) text('AEROFRENO', bore[0], g.y0 + 52, small, 'center');
@@ -168,10 +181,67 @@
     text(Math.round(kt) + ' KT', x - w, y, s); text(fmt(ft) + ' FT', x + w, y, s, 'right'); text(String(Math.round((p.hdg / DEG + 360) % 360)).padStart(3, '0') + '°', x, y, s, 'center');
     text('α ' + dec(clamp(deg, -20, 60), 1), x - w, y + s + 5, 12); text('G ' + dec(p.nz, 1), x + w, y + s + 5, 12, 'right');
     if (p.state === 'fly' && Sim.landingLaw(p) && !p.wow) text(ASSIST[p.assist], x, y + s + 5, 12, 'center');
+    // what the panel would say, in one line
+    const lamp = (label, on, mid) => [label, on ? (mid ? C.lamp : '#7dffa8') : '#6f7d74'], row = [lamp('TREN', p.gearPos > 0.98, false), lamp(p.flap === 1 ? 'FLAPS ½' : 'FLAPS', p.flap > 0, p.flap === 1), lamp('GANCHO', p.hook, false), lamp('FRENO', p.brakePos > 0.2, true), ['MOTOR ' + Math.round(p.lever * 100) + ' %', p.ab > 0.02 ? C.lamp : '#e8efe9'], ['COMB ' + dec(p.fuel / 1000, 1) + ' t', p.fuel < 900 ? '#ff9a88' : '#e8efe9']];
+    ctx.font = `700 12px ${FONT_M}`; const gap = 16, wide = row.reduce((n, q) => n + ctx.measureText(q[0]).width + gap, -gap); let rx = x - wide / 2; const ry = y + s + 26;
+    ctx.fillStyle = 'rgba(14,16,14,.55)'; ctx.fillRect(rx - 10, ry - 10, wide + 20, 20);
+    for (const q of row) { text(q[0], rx, ry + 1, 12, 'left', q[1]); rx += ctx.measureText(q[0]).width + gap; ctx.font = `700 12px ${FONT_M}`; }
+  }
+
+  // ----- the controls on the panel: a name and a state by each, a ring under the mouse, and what else the mouse points at -----
+  const SWITCH = {
+    gear: ['TREN', 'Tren de aterrizaje', 'G', p => p.gear ? 'ABAJO' : 'ARRIBA', p => p.gear],
+    flaps: ['FLAPS', 'Flaps: arriba, medio, todo', 'F', p => FLAPS[p.flap], p => p.flap > 0],
+    assist: ['AYUDA', 'Ayuda: gas automático y senda', 'T', p => Sim.landingLaw(p) ? ASSIST[p.assist] : p.assist ? 'GAS AUTO' : 'MANUAL', p => p.assist > 0],
+    salute: ['CATAPULTA', 'Saludo: dispara la catapulta', 'Intro', p => p.state !== 'cat' ? '—' : !p.ready ? 'ESPERA' : p.n < 0.93 ? 'SIN MOTOR' : 'LISTA', p => p.state === 'cat' && p.ready && p.n >= 0.93],
+    hook: ['GANCHO', 'Gancho de apontaje', 'H', p => p.hook ? 'ABAJO' : 'ARRIBA', p => p.hook],
+    weapon: ['ARMA', 'Selector de armas', 'X', p => ARMS[p.weapon], () => false],
+    dump: ['VACIAR', 'Vaciado de combustible', 'J', p => p.dump ? 'ABIERTO' : 'CERRADO', p => p.dump],
+    auto: ['AUTO', 'Apontaje automático: vuelve y aterriza solo', 'Y', () => ui.land ? 'ATERRIZA' : 'APAGADO', () => ui.land]
+  };
+  const leverAngles = p => ({ gear: p.gear ? -0.7 : 0.7, hook: p.hook ? -0.7 : 0.7, flaps: [0.7, 0, -0.7][p.flap], assist: [0.7, 0, -0.7][p.assist], weapon: [0.7, 0, -0.7][p.weapon], dump: p.dump ? -0.7 : 0.7, salute: 0, auto: 0 });
+  let spots = [], tips = [];
+  const tip = (x, y, w, h, title, body) => tips.push({ x, y, w, h, title, body });
+  function switchAt(x, y) { let best = null, bd = 1; for (const q of spots) { const d = Math.max(Math.abs(x - q.x) / q.w, Math.abs(y - q.y) / q.h); if (d < bd) { bd = d; best = q.k; } } return best; }
+  function tipAt(x, y) { for (let i = tips.length - 1; i >= 0; i--) { const t = tips[i]; if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) return t; } return null; }
+  function drawSwitches(p) {
+    const H = fx.head || [0, 0, 0], spot = (x, y, z) => toward(unit(inBody(p, x - H[0], y - H[1], z - H[2])));
+    spots = [];
+    for (const s of Gfx.SWITCHES) {
+      const side = Math.sign(s.y), q = spot(s.x, s.y + side * 0.040, s.z), t = spot(s.x, s.y + side * 0.070, s.z); if (!q || !t) continue;
+      const m = cam.F / Math.hypot(s.x, s.y, s.z), L = SWITCH[s.k], on = L[4](p), size = clamp(m * 0.0085, 8, 13), w = m * 0.074, h = m * 0.022;      // pixels to a metre at that distance
+      if (q[0] < -80 || q[0] > view.w + 80 || q[1] < -40 || q[1] > view.h + 40) continue;
+      spots.push({ k: s.k, x: q[0], y: q[1], w, h });
+      if (ui.hover === s.k) { const b = new Path2D(); b.rect(q[0] - w, q[1] - h, 2 * w, 2 * h); ink(b, C.lamp, 2); }
+      text(L[0], t[0], t[1] - size * 0.62, size, 'center', C.lamp); text(L[3](p), t[0], t[1] + size * 0.62, size, 'center', on ? '#7dffa8' : '#e8efe9');
+    }
+    // the rest of what is in the cockpit, for the mouse to ask about
+    const quad = (k, title, body) => { const [a, b, z0, z1] = Gfx.SCREENS[k], c = [spot(Gfx.panelX(z1), a, z1), spot(Gfx.panelX(z0), b, z0)]; if (c[0] && c[1]) tip(c[0][0], c[0][1], c[1][0] - c[0][0], c[1][1] - c[0][1], title, body); };
+    quad('left', 'MOTORES', 'Vueltas, gas, poscombustión, empuje y combustible'); quad('centre', 'SITUACIÓN', 'Tu barco en ámbar, el rival y sus bombarderos en rojo'); quad('right', 'ARMAS', 'Munición y estado de tren, flaps y gancho'); quad('strip', 'LUCES', 'Tren, flaps, gancho y avisos');
+    const knob = (x, y, z, title, body) => { const q = spot(x, y, z), r = cam.F * 0.06; if (q) tip(q[0] - r, q[1] - r, 2 * r, 2 * r, title, body); };
+    knob(0.36, 0, -0.44, 'PALANCA', 'Flechas, ratón con M o joystick'); knob(0.10 + 0.22 * p.lever, -0.36, -0.50, 'MANDO DE GASES', 'W y S, o la rueda del ratón');
+  }
+  // What the mouse is on: a line or two by the pointer. With L, every name at once.
+  function drawTips() {
+    if (ui.labels) {
+      const put = [];                                    // a name that would cover another moves up a line
+      for (const t of tips) {
+        ctx.font = `700 10px ${FONT_M}`; const w = ctx.measureText(t.title).width + 8, x = clamp(t.x + t.w / 2 - w / 2, 2, view.w - w - 2); let y = Math.max(view.top + 8, t.y - 9);
+        for (let i = 0; i < 6 && put.some(q => x < q[0] + q[2] + 2 && x + w + 2 > q[0] && Math.abs(y - q[1]) < 15); i++) y -= 15;
+        put.push([x, y, w]); ctx.fillStyle = 'rgba(14,16,14,.8)'; ctx.fillRect(x, y - 7, w, 14); text(t.title, x + 4, y + 1, 10, 'left', C.lamp);
+      }
+    }
+    if (!ui.point || look.drag) return;
+    const [mx, my] = ui.point, k = ui.hover, t = k ? null : tipAt(mx, my); if (!k && !t) return;
+    const a = k ? SWITCH[k][1] : t.title, b = k ? 'Clic o tecla ' + SWITCH[k][2] : t.body; ctx.font = `700 12px ${FONT_M}`;
+    const w = Math.max(ctx.measureText(a).width, ctx.measureText(b).width) + 18, x = clamp(mx + 16, 4, view.w - w - 4), y = clamp(my + 22, view.top + 4, view.h - 44);
+    ctx.fillStyle = 'rgba(14,16,14,.92)'; ctx.fillRect(x, y, w, 40); const e = new Path2D(); e.rect(x, y, w, 40); ink(e, C.lamp, 1);
+    text(a, x + 9, y + 13, 12, 'left', C.lamp); text(b, x + 9, y + 29, 11, 'left', '#e8efe9', 400);
   }
 
   // One line of plain advice, only when there is something to do about it.
   function drawPrompt(p, a, y, now) {
+    if (ui.land) { const s = 'APONTAJE AUTOMÁTICO: ' + ({ home: 'VUELTA AL BARCO', final: 'EN LA SENDA', around: 'OTRA VUELTA', taxi: 'RODANDO A LA CATAPULTA' }[state.ap.phase] || 'EN MARCHA') + ' · CUALQUIER MANDO LO QUITA', size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', '#7dffa8'); y = -99; }
     let s = '', bad = false; const key = view.touch ? { h: '', g: '', f: '' } : { h: 'H ', g: 'G ', f: 'F ' }, play = ui.mode === 'play', kt = p.kcas / KT;
     const flying = p.state === 'fly' && !p.wow, rel = Math.hypot(p.vx - Math.sin(state.own.hdg) * state.own.v, p.vy - Math.cos(state.own.hdg) * state.own.v);
     if (p.state === 'cat') s = !p.ready ? 'EN CATAPULTA · REPOSTANDO Y REARMANDO' : p.n < 0.93 ? (view.touch ? 'SUBE EL MOTOR AL TOPE' : 'W: MOTOR AL TOPE') : view.touch ? 'PULSA SALUDA Y SALES' : 'INTRO: SALUDA Y SALES';
@@ -199,7 +269,7 @@
     }
     ctx.font = `700 12px ${FONT_M}`;
     fx.toasts.forEach((t, i) => {
-      const y = view.top + (view.w < 620 || ui.outside ? 62 : 14) + i * 20, w = ctx.measureText(t.text).width + 16;
+      const y = view.top + (ui.outside ? 88 : view.w < 620 ? 62 : 14) + i * 20, w = ctx.measureText(t.text).width + 16;
       ctx.globalAlpha = Math.min(1, t.life / 0.5); ctx.fillStyle = 'rgba(14,16,14,.62)'; ctx.fillRect(view.w / 2 - w / 2, y - 9, w, 18);
       text(t.text, view.w / 2, y + 1, 12, 'center', t.bad ? '#ff9a88' : C.lamp);
     });
@@ -282,7 +352,6 @@
       const P = (x, y, z) => { const q = Sim.bodyPoint(p, [x, y, z]); return [q.x, q.y, q.z]; };
       if (p.ab > 0.02) for (const s of [-0.56, 0.56]) for (let i = 0; i < 9; i++) { const k = 1 - i / 9, q = P(-7.25 - i * (0.25 + 0.42 * p.ab), s, -0.17), r = 0.30 + 0.34 * k + 0.05 * Math.random(); Gfx.sprite(q[0], q[1], q[2], r, [0.85 * k, 0.42 * k, 0.16 * k, 0]); if (i % 2 === 0) Gfx.sprite(q[0], q[1], q[2], r * 0.45, [0.5 * k, 0.55 * k, 0.75 * k, 0]); }
       if (p.state === 'fly' && p.nz > 4) { const v = clamp((p.nz - 4) / 3, 0, 1) * 0.32; for (const s of [-5.7, 5.7]) Gfx.streak(P(-1.5, s, 0.05), P(-15, s, -0.4), 0.12, [v, v, v, v]); }
-      if (p.hookPos > 0.3) Gfx.streak(P(-4.4, 0, -0.85), P(-4.4 - 2.2 * p.hookPos, 0, -0.85 - 1.9 * p.hookPos), 0.07, [0.1, 0.1, 0.1, 1]);
       if (p.wire) { const i = Sim.WIRES[p.wire - 1], k = Sim.bodyPoint(p, Sim.AF.hook); for (const s of [-17, 17]) { const q = Sim.landPoint(own, i, s); Gfx.streak([q.x, q.y, Sim.deckHeight(sw, i, 0) + 0.1], [k.x, k.y, k.z + 0.1], 0.05, [0.03, 0.03, 0.03, 1]); } }
     }
   }
@@ -294,13 +363,16 @@
     if (view.ok && !Gfx.lost) {
       paintFx(p, own, sw, back);
       if (!ui.outside) { panelT -= dt; if (panelT <= 0) { panelT = 0.11; drawPanel(p); } }
-      Gfx.render({ cam, t: state.t, own, foe, foes, sw, plane: p.state === 'dead' ? null : p, sea: state.sea, wave: state.wave || 1, inside: !ui.outside && p.state !== 'dead', head: fx.head || [0, 0, 0], jbd: p.state === 'cat' || p.state === 'stroke' });
+      Gfx.render({ cam, t: state.t, own, foe, foes, sw, plane: p.state === 'dead' ? null : p, sea: state.sea, wave: state.wave || 1, inside: !ui.outside && p.state !== 'dead', levers: leverAngles(p), head: fx.head || [0, 0, 0], jbd: p.state === 'cat' || p.state === 'stroke' });
     }
     if (cv.width !== view.cw || cv.height !== view.ch) { cv.width = view.cw; cv.height = view.ch; }
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
-    ctx.clearRect(0, 0, view.w, view.h); ctx.lineJoin = 'round';
+    ctx.clearRect(0, 0, view.w, view.h); ctx.lineJoin = 'round'; tips = [];
+    const inside = !ui.outside && p.state !== 'dead' && ui.mode !== 'title';
+    if (inside) drawSwitches(p); else spots = [];
     if (p.state !== 'dead' && ui.mode !== 'title') drawHud(p, now);
     else if (p.state !== 'dead' && view.w > 900) drawHud(p, now);
+    if (ui.mode === 'play' && p.state !== 'dead') drawTips();
     if ((view.tall || view.h < 460 || ui.outside) && ui.mode === 'play' && p.state !== 'dead') { const r = view.tall ? 34 : 30, x = view.w - r - 10, y = view.top + r + 6; ctx.fillStyle = 'rgba(6,12,9,.62)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); drawScope(ctx, p, x, y, r, false); }
     // sight narrows and greys as blood leaves the head
     const grey = clamp((p.strain - 0.35) / 0.8, 0, 1), out = p.out > 0 ? 1 : 0;
@@ -380,7 +452,7 @@
       else if (e.type === 'waveoff') note(1, 'F');
       else if (e.type === 'again') { fx.gmax = 1; fx.call = null; banner('Otra pasada: en la senda, con todo fuera'); }
       else if (e.type === 'bolter') { note(2.5, 'B'); banner('Largo: ningún cable. Motor y otra vuelta', true); }
-      else if (e.type === 'trap') { credit(e.pay); fx.shake = 1; Snd.trap(); note(POINTS[e.mark], String(e.wire)); banner(passNote(e) + (e.pay ? ' · +' + e.pay + ' €' : ''), e.mark < 3, true); }
+      else if (e.type === 'trap') { credit(e.pay); fx.shake = 1; Snd.trap(); note(POINTS[e.mark], ui.land ? 'A' : String(e.wire)); banner(passNote(e) + (e.pay ? ' · +' + e.pay + ' €' : ''), e.mark < 3, true); }
       else if (e.type === 'parked') { if (e.towed) fx.tow = 0.7; else if (e.pay) { credit(e.pay); toast('AL MILÍMETRO +' + e.pay + ' €'); } }
       else if (e.type === 'lost') {
         fx.shake = 1; fx.flash = 1; Snd.boom(); puff('flash', e.x, e.y, e.z, 9, 0.8, 6, 10); puff(e.why === 'agua' ? 'foam' : 'smoke', e.x, e.y, Math.max(1, e.z), 9, 4, 12, 14);

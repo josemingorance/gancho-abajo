@@ -45,7 +45,7 @@
 
   // ----- saved progress (one browser, a convenience) -----
   const KEY = 'gancho-abajo-v1';
-  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 0, from: 'final', pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
+  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 1, rev: 2, from: 'final', pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
   let meta = blankMeta();
   function loadMeta(hot) {
     const m = blankMeta();
@@ -54,7 +54,7 @@
     if (src && typeof src === 'object') {
       m.money = Math.max(0, +src.money || 0); m.best = Math.max(0, +src.best || 0);
       m.sound = src.sound !== false; m.invert = src.invert === true; m.flip = src.flip === true;
-      m.assist = clamp(src.assist | 0, 0, 2); m.from = src.from === 'pattern' ? 'pattern' : 'final';
+      m.assist = (src.rev | 0) >= 2 ? clamp(src.assist | 0, 0, 2) : 1;      // the automatic throttle became the starting choice m.from = src.from === 'pattern' ? 'pattern' : 'final';
       if (src.pads && typeof src.pads === 'object') m.pads = src.pads;
       for (const u of UPG) m.up[u.k] = Math.max(0, Math.min(u.cost.length, (src.up && src.up[u.k]) | 0));
     }
@@ -136,7 +136,7 @@
   };
 
   // ----- session -----
-  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, outside: false, zoom: false, lastPlay: 'play' };
+  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, land: false, outside: 0, zoom: false, labels: false, hover: null, point: null, lastPlay: 'play' };
   let state = null, prev = null, acc = 0;
   const fx = { shake: 0, flash: 0, fade: 0, puffs: [], toasts: [], call: null, gmax: 1 };
   const board = [];                                     // the greenie board: the last passes, as the signal officer marked them
@@ -148,7 +148,7 @@
   const hand = { lever: null, burner: false };          // a lever set outright by a slider, a wheel or a joystick; and the afterburner gate
   const pointers = new Map();
   const HOLD = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down', w: 'thrUp', s: 'thrDown', a: 'yawL', d: 'yawR', ' ': 'fire', b: 'brake', ',': 'trimDown', '.': 'trimUp' };
-  const TAP = { g: 'gear', f: 'flaps', h: 'hook', t: 'assist', x: 'weapon', 1: 'gun', 2: 'rockets', 3: 'bombs', enter: 'salute', r: 'tow', j: 'dump', c: 'home', z: 'zoom', v: 'view', m: 'mouse' };
+  const TAP = { g: 'gear', f: 'flaps', h: 'hook', t: 'assist', x: 'weapon', 1: 'gun', 2: 'rockets', 3: 'bombs', enter: 'salute', r: 'tow', j: 'dump', c: 'home', z: 'zoom', v: 'view', m: 'mouse', l: 'labels', y: 'auto' };
   function press(k) {
     held.add(k); tapped.add(k);
     if (k === 'thrUp') hand.burner = state.plane.lever >= MIL - 0.004;     // the lever stops at full dry power; a second push goes through the gate
@@ -158,10 +158,20 @@
   function flick(k) {
     if (k === 'home') { look.home = !look.home; return; }
     if (k === 'zoom') { ui.zoom = !ui.zoom; return; }
-    if (k === 'view') { ui.outside = !ui.outside; look.yaw = look.pitch = 0; return; }
+    if (k === 'view') { ui.outside = ((ui.outside | 0) + 1) % 4; look.yaw = look.pitch = 0; chase.spot = null; toast('CÁMARA: ' + ['CABINA', 'PERSECUCIÓN', 'PASADA', 'CUBIERTA'][ui.outside]); return; }
     if (k === 'mouse') { toggleMouse(); return; }
+    if (k === 'labels') { ui.labels = !ui.labels; toast(ui.labels ? 'ETIQUETAS A LA VISTA' : 'ETIQUETAS OCULTAS'); return; }
+    if (k === 'auto') { autoLand(); return; }
     if (k === 'gun' || k === 'rockets' || k === 'bombs') latch.weapon = { gun: 0, rockets: 1, bombs: 2 }[k];
     else latch[k] = true;
+  }
+  // The scripted pilot can be asked for the landing alone: back to the ship, down the path, onto a wire and round to the catapult.
+  function autoLand(off) {
+    const p = state.plane;
+    if (ui.land || off) { if (ui.land) { ui.land = false; banner('Tienes el avión'); } return; }
+    if (p.state !== 'fly') { toast(p.state === 'cat' ? 'YA ESTÁS EN LA CATAPULTA' : 'AHORA NO', true); return; }
+    ui.land = true; ui.auto = false; dropInput(); state.ap = { phase: p.wow ? 'taxi' : 'home', t: 0, i: 0 };
+    banner('Apontaje automático. Cualquier mando te devuelve el avión', false, true);
   }
   function dropInput() {
     held.clear(); tapped.clear(); pointers.clear();
@@ -356,6 +366,18 @@
   function aim(p, dt) {
     const r = cross(p.f, p.u); let yaw = look.yaw, pit = look.pitch;
     const F = view.F * (ui.zoom ? 1.9 : 1);
+    if (ui.outside >= 2) {
+      // a camera that stays put and follows the plane with a long lens: beside its path for a pass, or on the ship's landing platform
+      chase.on = false;
+      const own = state.own, vel = Math.hypot(p.vx, p.vy, p.vz), d0 = vel > 20 ? [p.vx / vel, p.vy / vel, p.vz / vel] : p.f, c = chase.spot;
+      if (ui.outside === 3) { const q = Sim.landPoint(own, 30, -24); chase.spot = { x: q.x, y: q.y, z: DECK.z + 3.2, t: 0 }; }
+      else if (!c || (c.t += dt) > 14 || (Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z) > 300 && (p.x - c.x) * d0[0] + (p.y - c.y) * d0[1] + (p.z - c.z) * d0[2] > 0)) {
+        const lead = Math.max(160, vel * 3), side = Math.random() < 0.5 ? -1 : 1, onDeck = p.wow || p.state !== 'fly';
+        chase.spot = { x: p.x + d0[0] * lead + r[0] * 26 * side, y: p.y + d0[1] * lead + r[1] * 26 * side, z: Math.max(onDeck ? p.z + 1.5 : 3, p.z + d0[2] * lead - 5), t: 0 };
+      }
+      const s = chase.spot, dist = Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) || 1, f = [(p.x - s.x) / dist, (p.y - s.y) / dist, (p.z - s.z) / dist], uz = dot([0, 0, 1], f), u = unit([-f[0] * uz, -f[1] * uz, 1 - f[2] * uz]);
+      return Sim.camera(s, { f, u, r: cross(f, u) }, view.F * clamp(dist / (ui.outside === 3 ? 45 : 38), 1, ui.outside === 3 ? 30 : 10) * (ui.zoom ? 1.9 : 1), view.cx, view.h * 0.5);
+    }
     if (ui.outside) {
       // a camera on a rope behind the plane; dragging swings it round
       const k = chase.on ? 1 - Math.exp(-dt * 4.5) : 1; chase.on = true;
