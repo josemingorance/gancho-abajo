@@ -92,10 +92,10 @@ Si un día no te apetece apontar, `Y` o el interruptor «AUTO» de la cabina lo 
 
 La cubierta tiene su gente, con el color de jersey de cada oficio, y cuatro voces por radio. Todos son inventados.
 
-- **Torre**: capitán de fragata Andrés Quiroga, «Jefe». Manda en la cubierta de vuelo.
-- **Catapulta**: alférez de navío Marta Ibarra, «Chispa». De amarillo, delante y a tu derecha.
-- **Señales**: teniente de navío Íñigo Salcedo, «Pala». En su plataforma de popa, te habla en la senda y pone nota.
-- **Control**: brigada Lucía Ferrer. Te recoge a una milla y vigila tu combustible.
+- **Torre**: capitán de fragata Andrés Quiroga, «Jefe». Gallego, veterano y seco. Manda en la cubierta de vuelo.
+- **Catapulta**: alférez de navío Marta Ibarra, «Chispa». Madrileña y rápida. De amarillo, delante y a tu derecha.
+- **Señales**: teniente de navío Íñigo Salcedo, «Pala». Sevillano, tranquilo hasta que hay peligro. En su plataforma de popa, te habla en la senda y pone nota.
+- **Control**: brigada Lucía Ferrer. Canaria y serena. Te recoge a una milla y vigila tu combustible.
 
 La radio se oye con voces grabadas, una por personaje, pasadas por un filtro de radio. Son voces sintéticas: están en `voz/` y se graban con `tools/voces.py`, que usa las voces de Gemini y necesita una clave propia. El juego solo reproduce los archivos; no lleva ninguna clave ni llama a ningún servicio. Si no cargan, lee la voz del propio ordenador.
 
@@ -103,7 +103,6 @@ La radio se oye con voces grabadas, una por personaje, pasadas por un filtro de 
 
 - Un modo historia con misiones encadenadas.
 - Compañeros de escuadrilla en el aire y más vida en cubierta.
-- La vida a bordo, cantina incluida.
 
 ## Qué simula
 
@@ -116,6 +115,8 @@ La radio se oye con voces grabadas, una por personaje, pasadas por un filtro de 
 - Barco que navega y cabecea con la mar, viento sobre cubierta, aire revuelto detrás de la popa, tren con amortiguadores, cuatro cables y catapulta.
 - Sistema óptico de apontaje, luces de ángulo de ataque y un oficial que habla y califica.
 - Proyectiles con su propia trayectoria.
+
+A la vista: sombras del sol sobre la cubierta y los aviones, pintura desgastada, cabina de cristal con su piloto, mar con reflejo del cielo, brillo del sol y borreguillos, y un portaaviones con cables, pasarelas, tractores, grúa y antenas.
 
 ## Qué no simula
 

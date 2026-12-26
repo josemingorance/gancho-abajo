@@ -11,25 +11,34 @@ from google.genai import types
 
 MODEL = os.environ.get("LIVE_MODEL", "gemini-3.8-live")
 OUT = Path(__file__).resolve().parent.parent / "voz"
-ACTOR = ("Eres un actor de doblaje español, de España, sin acento extranjero. Interpretas a {who} de un portaaviones que habla por radio "
-         "con un piloto: {tone}. Te dan una frase entre comillas angulares. Di exactamente esa frase, palabra por palabra y una sola vez, "
-         "sin añadir, quitar ni comentar nada.")
+ACTOR = ("Eres {who}. Hablas por la radio de un portaaviones con el piloto del caza Tres cero uno. Esto es una interpretación, no una lectura: "
+         "actúa con toda tu personalidad, con naturalidad, intención y ritmo de radio militar, como alguien que lleva años haciendo esto. "
+         "Te doy tu frase entre comillas angulares y, detrás, una acotación entre paréntesis sobre cómo decirla. "
+         "Di solo la frase, una vez y tal cual está escrita, sin leer la acotación ni añadir nada.")
+# voice, and who they are: the character is what gives the line its life
 CAST = {
-    "lso": ("Charon", "el oficial de señales de apontaje", "voz clara, rápida y firme; cuando hay signos de exclamación, con urgencia"),
-    "cat": ("Kore", "la oficial de catapulta", "voz enérgica, breve y segura, por encima del ruido de los motores"),
-    "boss": ("Orus", "el jefe de vuelo, en la torre", "voz grave, tranquila y con autoridad"),
-    "ctl": ("Leda", "la controladora de aproximación", "voz serena, precisa y profesional"),
+    "lso": ("Fenrir", "el teniente de navío Íñigo Salcedo, «Pala», oficial de señales de apontaje: sevillano, con acento andaluz, socarrón y tranquilo "
+                      "hasta que hay peligro; entonces manda a gritos, cortante, sin dudar"),
+    "cat": ("Zephyr", "la alférez de navío Marta Ibarra, «Chispa», oficial de catapulta: madrileña, joven, rápida y con guasa; trabaja al lado de los motores "
+                      "y habla alto, con energía y una sonrisa en la voz"),
+    "boss": ("Charon", "el capitán de fragata Andrés Quiroga, «Jefe», jefe de vuelo en la torre: gallego, veterano, voz grave y cascada, seco y con retranca; "
+                       "habla sin prisa porque no la necesita"),
+    "ctl": ("Aoede", "la brigada Lucía Ferrer, controladora de aproximación: canaria, con acento canario suave, serena, cercana y precisa; "
+                     "transmite calma incluso cuando da una mala noticia"),
 }
 LINES = {
-    "lso-balon": ("lso", "Bola. Recibido."), "lso-motor": ("lso", "¡Motor!"), "lso-alto": ("lso", "Vas alto."), "lso-izquierda": ("lso", "Ven a la izquierda."),
-    "lso-derecha": ("lso", "Ven a la derecha."), "lso-lento": ("lso", "Vas lento."), "lso-rapido": ("lso", "Vas rápido."), "lso-gancho": ("lso", "¡Gancho! ¡Gancho!"),
-    "lso-fuera": ("lso", "¡Al aire! ¡Al aire!"), "lso-bolter": ("lso", "¡Bolter, bolter! Motor a fondo."),
-    "cat-ready": ("cat", "Tres cero uno, en tensión. Motor al tope y saluda."), "cat-salute": ("cat", "Saludo recibido."), "cat-parked": ("cat", "En la catapulta. Te rearmamos."),
-    "boss-air": ("boss", "Tres cero uno, en el aire."), "boss-hunt": ("boss", "Tres cero uno, en el aire. Buena caza."),
-    "boss-trap1": ("boss", "Tres cero uno a bordo, cable uno."), "boss-trap2": ("boss", "Tres cero uno a bordo. Cable dos."),
-    "boss-trap3": ("boss", "Tres cero uno a bordo. Cable tres."), "boss-trap4": ("boss", "Tres cero uno a bordo. Cable cuatro."),
-    "boss-raid": ("boss", "Bombarderos rumbo al barco."), "boss-sunk": ("boss", "Blanco hundido. Buen trabajo. Vuelve a cubierta."),
-    "ctl-ball": ("ctl", "Tres cero uno, a una milla. Canta la bola."), "ctl-fuel": ("ctl", "Tres cero uno, combustible justo. Vuelve a casa."),
+    "lso-balon": ("lso", "Bola, recibido.", "tranquilo y seco, de trámite"), "lso-motor": ("lso", "¡Motor, motor!", "gritando, urgente"),
+    "lso-alto": ("lso", "Vas alto.", "aviso corto, sin alarma"), "lso-izquierda": ("lso", "Ven a la izquierda.", "corrigiendo, firme"),
+    "lso-derecha": ("lso", "Ven a la derecha.", "corrigiendo, firme"), "lso-lento": ("lso", "Vas lento.", "aviso serio"), "lso-rapido": ("lso", "Vas rápido.", "aviso corto"),
+    "lso-gancho": ("lso", "¡Gancho, gancho! ¡Baja el gancho!", "apremiando, incrédulo"), "lso-fuera": ("lso", "¡Al aire, al aire, al aire!", "orden a gritos, sin discusión"),
+    "lso-bolter": ("lso", "¡Bolter, bolter! ¡Motor a fondo y otra vuelta!", "gritando y animando"),
+    "cat-ready": ("cat", "¡Tres cero uno, en tensión! Motor a tope y me saludas.", "gritando por encima del ruido de los motores, con ganas"),
+    "cat-salute": ("cat", "¡Saludo recibido! ¡Agárrate!", "rápida y divertida"), "cat-parked": ("cat", "Tres cero uno, en la catapulta. Te rearmamos en un momento.", "resuelta, de buen humor"),
+    "boss-air": ("boss", "Tres cero uno, en el aire. Buen despegue.", "sobrio, aprobando"), "boss-hunt": ("boss", "Tres cero uno, en el aire. Buena caza, y tráemelo entero.", "grave, con un punto de retranca"),
+    "boss-trap1": ("boss", "Tres cero uno a bordo, cable uno. Por los pelos.", "seco, con sorna"), "boss-trap2": ("boss", "Tres cero uno a bordo, cable dos. Vale.", "conforme, sin entusiasmo"),
+    "boss-trap3": ("boss", "Tres cero uno a bordo, cable tres. Así se hace.", "satisfecho, casi orgulloso"), "boss-trap4": ("boss", "Tres cero uno a bordo, cable cuatro. Un poco largo.", "tranquilo, medio reproche"),
+    "boss-raid": ("boss", "¡Atención! Bombarderos rumbo al barco.", "alerta, grave y rápido"), "boss-sunk": ("boss", "¡Blanco hundido! Buen trabajo, tres cero uno. Vuelve a casa.", "contento a su manera, contenido"),
+    "ctl-ball": ("ctl", "Tres cero uno, a una milla. Canta la bola.", "serena y precisa"), "ctl-fuel": ("ctl", "Tres cero uno, vas justo de combustible. Vuelve a casa ya.", "tranquila pero insistente"),
 }
 
 def plain(s):
@@ -45,21 +54,24 @@ def trim(pcm, rate=24000, floor=500, pad=0.07):
     return a[max(0, loud[0] - int(pad * rate)): min(len(a), loud[-1] + int(pad * 2 * rate))]
 
 async def one(client, lid):
-    who, text = LINES[lid]; voice, role, tone = CAST[who]
+    who, text, how = LINES[lid]; voice, role = CAST[who]
     cfg = types.LiveConnectConfig(
-        response_modalities=["AUDIO"], system_instruction=ACTOR.format(who=role, tone=tone), output_audio_transcription=types.AudioTranscriptionConfig(),
+        response_modalities=["AUDIO"], system_instruction=ACTOR.format(who=role), output_audio_transcription=types.AudioTranscriptionConfig(),
         speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=voice))))
     for attempt in range(8):
         pcm, heard = bytearray(), ""
-        async with client.aio.live.connect(model=MODEL, config=cfg) as live:
-            await live.send_realtime_input(text="«%s»" % text)
-            async for msg in live.receive():
-                sc = msg.server_content
-                if sc and sc.output_transcription and sc.output_transcription.text: heard += sc.output_transcription.text
-                if sc and sc.model_turn:
-                    for part in sc.model_turn.parts:
-                        if part.inline_data: pcm += part.inline_data.data
-                if sc and sc.turn_complete: break
+        try:
+            async with client.aio.live.connect(model=MODEL, config=cfg) as live:
+                await live.send_realtime_input(text="«%s» (%s)" % (text, how))
+                async for msg in live.receive():
+                    sc = msg.server_content
+                    if sc and sc.output_transcription and sc.output_transcription.text: heard += sc.output_transcription.text
+                    if sc and sc.model_turn:
+                        for part in sc.model_turn.parts:
+                            if part.inline_data: pcm += part.inline_data.data
+                    if sc and sc.turn_complete: break
+        except Exception as e:                           # a dropped line is only one more take
+            print("  again:", lid, type(e).__name__); await asyncio.sleep(2); continue
         secs = len(trim(pcm)) / 24000
         if plain(heard) == plain(text) and 0.3 < secs < 1.0 + 0.095 * len(text): break      # the right words, at a radio's pace
         print("  again:", lid, repr(heard.strip()), "%.1fs" % secs)

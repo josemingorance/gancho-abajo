@@ -38,7 +38,7 @@
   const GRADE = { 5: 'OK subrayado', 4: 'OK', 3: '(OK) aceptable', 2: 'Sin nota', 0: 'Cortado: te habían mandado al aire' };
   const POINTS = { 5: 5, 4: 4, 3: 3, 2: 2, 0: 0 };
   const FAULT = { alto: 'alto', bajo: 'bajo', derecha: 'a la derecha', izquierda: 'a la izquierda', lento: 'lento', rapido: 'rápido', fuera: 'orden de frustrar', inicio: 'al inicio', medio: 'a media pasada', cerca: 'cerca', rampa: 'en la rampa' };
-  const LSO = { balon: 'Bola. Recibido', motor: '¡Motor!', alto: 'Vas alto', izquierda: 'Ven a la izquierda', derecha: 'Ven a la derecha', lento: 'Vas lento', rapido: 'Vas rápido', gancho: '¡Gancho! ¡Gancho!', fuera: '¡Al aire! ¡Al aire!' };
+  const LSO = { balon: 'Bola, recibido', motor: '¡Motor, motor!', alto: 'Vas alto', izquierda: 'Ven a la izquierda', derecha: 'Ven a la derecha', lento: 'Vas lento', rapido: 'Vas rápido', gancho: '¡Gancho, gancho! ¡Baja el gancho!', fuera: '¡Al aire, al aire, al aire!' };
   // The people on the radio. All of them are made up.
   const CAST = {
     lso: { tag: 'SEÑALES «PALA»', pitch: 0.85, rate: 1.35 }, cat: { tag: 'CATAPULTA «CHISPA»', pitch: 1.25, rate: 1.25 },
@@ -147,11 +147,11 @@
       try {
         if (!c.buf) { c.el.currentTime = 0; c.el.volume = 0.9; const r = c.el.play(); if (r && r.catch) r.catch(() => {}); this.speaking = c.el; return (c.el.duration || 2.5) + 0.1; }
         const a = this.ctx, s = a.createBufferSource(), hp = a.createBiquadFilter(), lp = a.createBiquadFilter(), sh = a.createWaveShaper(), g = a.createGain(), curve = new Float32Array(257);
-        for (let i = 0; i < 257; i++) curve[i] = Math.tanh(2.2 * (i / 128 - 1));
-        s.buffer = c.buf; s.playbackRate.value = 1.06; hp.type = 'highpass'; hp.frequency.value = 380; lp.type = 'lowpass'; lp.frequency.value = 3100; lp.Q.value = 0.8; sh.curve = curve; g.gain.value = 0.85;
+        for (let i = 0; i < 257; i++) curve[i] = Math.tanh(1.35 * (i / 128 - 1)) / Math.tanh(1.35);
+        s.buffer = c.buf; s.playbackRate.value = 1.03; hp.type = 'highpass'; hp.frequency.value = 260; lp.type = 'lowpass'; lp.frequency.value = 4600; lp.Q.value = 0.6; sh.curve = curve; g.gain.value = 1.0;
         s.connect(hp); hp.connect(lp); lp.connect(sh); sh.connect(g); g.connect(a.destination); s.start(a.currentTime + 0.06); this.speaking = s;
         this.noise(0.06, 0.07, 2600);
-        return c.buf.duration / 1.06 + 0.16;
+        return c.buf.duration / 1.03 + 0.16;
       } catch (e) { return 0; }
     },
     say(text, who, clip) {

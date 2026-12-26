@@ -8,7 +8,7 @@ const Gfx = (() => {
   'use strict';
   const { clamp, cross, unit, DECK, ISLAND, WIRES, LAND, LENS, CAT, PARKED, REST, AF, ANGLE, fromLand } = Sim;
   let gl = null, W = 1, H = 1, aniso = null, small = false;
-  const P = {}, T = {}, M = {};
+  const P = {}, T = {}, M = {}, SH = { ok: false, size: 2048, tex: null, fb: null };
 
   // ----- shaders -----
   const LIGHT = `
@@ -42,6 +42,12 @@ float wake(vec2 g, vec4 s, float n, float m) {
   float arm = exp(-d * d) * exp(-max(x, 0.0) / 620.0) * 0.55 * (0.4 + m);
   return clamp(core + side + arm, 0.0, 1.0);
 }
+// how much a hull shades and mirrors itself in the water close alongside
+float hull(vec2 g, vec4 s) {
+  vec2 q = g - s.xy;
+  float a = dot(q, s.zw), b = abs(dot(q, vec2(s.w, -s.z)));
+  return smoothstep(52.0, 17.0, b) * smoothstep(-30.0, 8.0, a) * smoothstep(350.0, 300.0, a);
+}
 void main() {
   vec3 d = normalize(uF + uR * vP.x + uU * vP.y);
   vec3 c;
@@ -56,12 +62,14 @@ void main() {
     float up = max(dot(-d, n), 0.0), fr = 0.02 + 0.80 * pow(1.0 - up, 5.0);
     fr *= mix(1.0, 0.72, far);
     vec3 rr = normalize(vec3(r.xy, abs(r.z) + 0.10 + 0.10 * far));
-    vec3 body = mix(vec3(0.020, 0.115, 0.160), vec3(0.035, 0.200, 0.235), clamp(0.5 + (s.x + s.y) * 0.9 + (a4.x - 0.5) * 0.35 + (a5.y - 0.5) * 0.55, 0.0, 1.0)) * (0.55 + 0.9 * uHor.g);
+    vec3 body = mix(vec3(0.020, 0.115, 0.160), vec3(0.035, 0.200, 0.235), clamp(0.5 + (s.x + s.y) * 1.1 + (a4.x - 0.5) * 0.20 + (a5.y - 0.5) * 0.30, 0.0, 1.0)) * (0.55 + 0.9 * uHor.g);
     c = mix(body, skyCol(rr), fr);
     float gl0 = max(dot(normalize(vec3(r.xy, abs(r.z))), uSun), 0.0);
     c += uSunCol * (pow(gl0, 380.0) * 2.2 * (1.0 - far) + pow(gl0, 46.0) * 0.30 * (0.3 + far) * (0.4 + 1.2 * mix(a5.x, a2.x, k2)));
-    float cap = smoothstep(0.62 - 0.14 * uSea, 0.80 - 0.14 * uSea, a4.x * 0.40 + a1.y * 0.50 + a5.x * 0.26) * exp(-t / 1700.0);
-    float w = cap * 0.9 * mix(0.5, a2.y, k2);
+    c *= 1.0 - 0.46 * max(uOn.x * hull(g, uShip[0]), uOn.y * hull(g, uShip[1]));
+    // whitecaps: small and broken, thicker where the wind lies in patches
+    float cap = smoothstep(0.83 - 0.22 * uSea, 0.93 - 0.22 * uSea, a2.x * 0.46 + a3.y * 0.30 + a1.y * 0.22 + a4.x * 0.20) * smoothstep(0.38, 0.62, a5.x * 0.55 + a4.y * 0.45) * exp(-t / 1500.0);
+    float w = cap * 0.85 * mix(0.6, 0.35 + a3.x, k3);
     if (uOn.x > 0.5) w = max(w, wake(g, uShip[0], a3.x * 0.6 + a2.y * 0.5, a1.x));
     if (uOn.y > 0.5) w = max(w, wake(g, uShip[1], a3.x * 0.6 + a2.y * 0.5, a1.x));
     c = mix(c, vec3(0.82, 0.88, 0.90) * (0.45 + 0.62 * uHor.g), clamp(w, 0.0, 0.92));
@@ -83,12 +91,27 @@ void main() {
 }`;
   // One material for everything solid. Colours of 2 and over glow by themselves; a texture coordinate below zero means none.
   const MESH_V = `attribute vec3 aP, aN, aC; attribute vec2 aT;
-uniform mat4 uM, uVP; varying vec3 vN, vC, vW; varying vec2 vT;
-void main() { vec4 w = uM * vec4(aP, 1.0); vW = w.xyz; vN = (uM * vec4(aN, 0.0)).xyz; vC = aC; vT = aT; gl_Position = uVP * w; }`;
+uniform mat4 uM, uVP; varying vec3 vN, vC, vW, vL; varying vec2 vT;
+void main() { vec4 w = uM * vec4(aP, 1.0); vW = w.xyz; vL = aP; vN = (uM * vec4(aN, 0.0)).xyz; vC = aC; vT = aT; gl_Position = uVP * w; }`;
+  // What the sun can see of the ship: only how far each point is from it.
+  const DEPTH_V = `attribute vec3 aP; uniform mat4 uM, uLVP; void main() { gl_Position = uLVP * (uM * vec4(aP, 1.0)); }`;
+  const DEPTH_F = `precision mediump float; void main() { gl_FragColor = vec4(1.0); }`;
   const MESH_F = LIGHT + `
-varying vec3 vN, vC, vW; varying vec2 vT;
-uniform float uZ, uFloor, uHaze, uGloss, uAlpha;
-uniform sampler2D uTex, uN;
+varying vec3 vN, vC, vW, vL; varying vec2 vT;
+uniform float uZ, uFloor, uHaze, uGloss, uAlpha, uWear, uShOn;
+uniform sampler2D uTex, uN, uSh;
+uniform mat4 uLVP;
+// 1 in the sun, 0 behind something, by four looks at what the sun saw
+float sunlit(float dif) {
+  vec4 q = uLVP * vec4(vW, 1.0);
+  vec3 s = q.xyz * 0.5 + 0.5;
+  if (s.x < 0.003 || s.x > 0.997 || s.y < 0.003 || s.y > 0.997 || s.z > 0.999) return 1.0;
+  // the four nearest points of the sun's picture, blended by how close each is: an edge without steps
+  float b = 0.0007 + 0.0014 * (1.0 - dif), e = 1.0 / 2048.0;
+  vec2 uv = s.xy * 2048.0 - 0.5, f = fract(uv), o = (floor(uv) + 0.5) * e;
+  float a0 = step(s.z - b, texture2D(uSh, o).r), a1 = step(s.z - b, texture2D(uSh, o + vec2(e, 0.0)).r), a2 = step(s.z - b, texture2D(uSh, o + vec2(0.0, e)).r), a3 = step(s.z - b, texture2D(uSh, o + vec2(e, e)).r);
+  return mix(mix(a0, a1, f.x), mix(a2, a3, f.x), f.y);
+}
 void main() {
   if (vW.z + uZ < uFloor) discard;
   vec3 n = normalize(vN), v = normalize(vW);
@@ -96,9 +119,13 @@ void main() {
   float glow = step(1.99, max(vC.r, max(vC.g, vC.b)));
   vec3 base = (vC - glow * 2.0) * mix(vec3(1.0), texture2D(uTex, max(vT, 0.0)).rgb, step(0.0, vT.x));
   base *= mix(1.0, 0.86 + 0.28 * texture2D(uN, vT * vec2(41.0, 12.5)).x, step(0.0, vT.x) * (1.0 - glow));
-  float dif = max(dot(n, uSun), 0.0);
-  vec3 c = base * (uSunCol * dif * 0.92 + mix(vec3(0.17, 0.20, 0.22), uHor * 0.62, 0.5 + 0.5 * n.z));
-  c += uSunCol * pow(max(dot(reflect(v, n), uSun), 0.0), 36.0) * uGloss;
+  // paint is never even: patches and streaks, by where the point is on the thing itself
+  if (uWear > 0.0) { vec2 wq = vL.xy * uWear + vL.z * uWear * 0.61; base *= mix(1.0, 0.83 + 0.22 * texture2D(uN, wq).y + 0.12 * texture2D(uN, wq * 5.3).x, step(vT.x, -0.5) * (1.0 - glow)); }
+  float dif = max(dot(n, uSun), 0.0), lit = uShOn > 0.5 ? sunlit(dif) : 1.0;
+  vec3 c = base * (uSunCol * dif * 0.92 * lit + mix(vec3(0.17, 0.20, 0.22), uHor * 0.62, 0.5 + 0.5 * n.z) * (0.78 + 0.22 * lit));
+  vec3 rf = reflect(v, n);
+  c += uSunCol * pow(max(dot(rf, uSun), 0.0), 36.0) * uGloss * lit;
+  if (uGloss > 0.2) { float e = 1.0 - max(dot(-v, n), 0.0); e *= e; c += skyCol(rf) * e * e * uGloss * 0.5; }      // the sky in whatever is seen edge-on
   c = mix(c, base, glow);
   c = mix(c, uHor, 1.0 - exp(-length(vW) * uHaze));
   gl_FragColor = vec4(c, uAlpha);
@@ -291,6 +318,8 @@ void main() {
   const circle = (x, cy, cz, r, n) => oval(x, r, cz + r, cz - r, cy, 1, n || 12);
   // An aerofoil section as a closed ring: over the top from the leading edge to the trailing edge, then back underneath.
   // t is its greatest thickness, n the way "up" points for it, and from..to the part of the chord wanted (a flap is the last fifth).
+  const BUBBLE = [[6.78, 0.05, 0.25, 0.05], [6.35, 0.29, 0.70, 0.0], [5.65, 0.40, 1.20, 0.05], [4.85, 0.43, 1.42, 0.12], [4.0, 0.42, 1.36, 0.18], [3.2, 0.37, 1.08, 0.22], [2.5, 0.25, 0.78, 0.26], [1.9, 0.07, 0.60, 0.34]];
+  function canopyMesh(m) { const bub = BUBBLE.map(([x, hw, top, bot]) => oval(x, hw, top, bot, 0, 1, 14)), glass = [0.30, 0.42, 0.50]; m.skin(bub.slice(0, 7), glass); m.cap(bub[0], glass); }
   const FOIL = [0, 0.02, 0.07, 0.18, 0.35, 0.55, 0.78, 1];
   function foil(le, te, t, n, from, to) {
     const f0 = from || 0, f1 = to === undefined ? 1 : to, cs = FOIL.map(c => f0 + (f1 - f0) * c), out = [];
@@ -327,9 +356,15 @@ void main() {
     m.cap(body[body.length - 1], tint(HOT)); m.cap(body[0], tint(RADOME));
     // canopy: a bubble sunk well into the fuselage, with its bow frame
     if (!o.open) {
-      const bub = [[6.78, 0.05, 0.25, 0.05], [6.35, 0.29, 0.62, 0.0], [5.65, 0.40, 0.98, 0.05], [4.85, 0.43, 1.14, 0.12], [4.0, 0.42, 1.12, 0.18], [3.2, 0.37, 0.93, 0.22], [2.5, 0.25, 0.72, 0.26], [1.9, 0.07, 0.60, 0.34]].map(([x, hw, top, bot]) => oval(x, hw, top, bot, 0, 1, 14));
-      m.skin(bub, (i, j) => i >= 6 ? P : glass); m.cap(bub[0], glass);
-      m.skin([oval(5.74, 0.415, 0.985, 0.05, 0, 1, 14), oval(5.60, 0.425, 1.025, 0.05, 0, 1, 14), oval(5.46, 0.43, 1.045, 0.05, 0, 1, 14)], S);
+      if (!o.live) { const bub = BUBBLE.map(([x, hw, top, bot]) => oval(x, hw, top, bot, 0, 1, 14)); m.skin(bub, (i, j) => i >= 6 ? P : glass); m.cap(bub[0], glass); }
+      else {
+        // under the glass: the tub, the seat, the coaming, and whoever is flying
+        const dark = [0.09, 0.10, 0.10], suit = [0.25, 0.29, 0.20], hel = [0.86, 0.86, 0.82];
+        m.box(3.3, 6.25, -0.33, 0.33, 0.30, 0.66, dark); m.box(5.55, 6.2, -0.30, 0.30, 0.6, 0.90, dark); m.box(4.55, 4.82, -0.25, 0.25, 0.5, 1.32, [0.13, 0.14, 0.13]); m.box(4.52, 4.62, -0.14, 0.14, 1.3, 1.46, dark);
+        m.box(4.86, 5.16, -0.24, 0.24, 0.6, 1.06, suit); for (const s of [-1, 1]) m.rod([4.98, s * 0.25, 1.0], [5.45, s * 0.2, 0.72], 0.055, suit, 6);
+        const head = (x, k) => circle(x, 0, 1.22, 0.135 * k, 10); m.skin([head(4.87, 0.35), head(4.93, 0.85), head(5.02, 1), head(5.11, 0.9), head(5.17, 0.45)], (i, j) => i >= 3 && j < 5 ? [0.08, 0.09, 0.11] : hel); m.cap(head(4.87, 0.35), hel); m.cap(head(5.17, 0.45), [0.08, 0.09, 0.11]);
+      }
+      m.skin([oval(5.74, 0.415, 1.21, 0.05, 0, 1, 14), oval(5.60, 0.425, 1.255, 0.05, 0, 1, 14), oval(5.46, 0.43, 1.285, 0.05, 0, 1, 14)], S);
     }
     for (const s of [-1, 1]) {
       const P3 = (x, y, z) => [x, y * s, z];
@@ -403,6 +438,19 @@ void main() {
     m.box(I.s1 - 15, I.s1 - 5, I.w0 + 3, I.w1, 38, 47, lo, [0.06, 0.06, 0.06]);
     m.bar([123, 32, I.top], [123, 32, 70], 0.7, g); m.bar([123, 26, 58], [123, 38, 58], 0.25, g); m.bar([123, 28, 64], [123, 36, 64], 0.2, g); m.box(120.5, 125.5, 29, 35, 52, 53, lo); m.box(127, 128, 28, 36, 47, 51.5, [0.30, 0.32, 0.33]); m.bar([118, 34, 46], [118, 34, 55], 0.2, g);
     m.quad([I.s0 + 8, I.w0 + 0.55, 22.5], [I.s0 + 24, I.w0 + 0.55, 22.5], [I.s0 + 24, I.w0 + 0.55, 31], [I.s0 + 8, I.w0 + 0.55, 31], [1, 1, 1], [[0.802, 0.196], [0.998, 0.196], [0.998, 0.004], [0.802, 0.004]]);
+    // the four arresting wires, proud of the deck on their leaf springs
+    for (const l of WIRES) { const a = fromLand(l, -16.5), b = fromLand(l, 16.5); m.rod([a.s, a.w, z + 0.07], [b.s, b.w, z + 0.07], 0.035, [0.07, 0.07, 0.075], 6); }
+    // a walkway slung under the deck edge all the way round, with its outer wall
+    { const mid = [160, 0], out = (q, d) => { const n = unit([q[0] - mid[0], (q[1] - mid[1]) * 3.2, 0]); return [q[0] + n[0] * d, q[1] + n[1] * d]; }, n = edge.length;
+      for (let i = 0; i < n; i++) { const a = edge[i], b = edge[(i + 1) % n], A = out(a, 1.9), B = out(b, 1.9); m.quad([a[0], a[1], z - 1.25], [b[0], b[1], z - 1.25], [B[0], B[1], z - 1.25], [A[0], A[1], z - 1.25], [0.19, 0.20, 0.21]); m.quad([A[0], A[1], z - 1.25], [B[0], B[1], z - 1.25], [B[0], B[1], z - 0.15], [A[0], A[1], z - 0.15], [0.24, 0.26, 0.27]); m.quad([A[0], A[1], z - 1.25], [B[0], B[1], z - 1.25], [b[0], b[1], z - 2.3], [a[0], a[1], z - 2.3], [0.13, 0.14, 0.15]); } }
+    // yellow gear by the island: tow tractors and the crash crane
+    { const yel = [0.86, 0.68, 0.12], blk = [0.06, 0.06, 0.06], tractor = (s, w, a) => { const c = Math.cos(a), n = Math.sin(a); m.map = q => [s + q[0] * c - q[1] * n, w + q[0] * n + q[1] * c, z + q[2]]; m.box(-1.5, 1.5, -0.8, 0.8, 0.3, 0.95, yel); m.box(-0.2, 0.9, -0.6, 0.6, 0.95, 1.15, blk); for (const x of [-1, 1]) for (const y of [-0.82, 0.82]) wheel(m, x, y, 0.36, 0.36, 0.14); m.map = null; };
+      tractor(150, 22.5, 0.3); tractor(158, 23.5, -0.2); tractor(96, 24.5, 1.4);
+      m.map = q => [166 + q[0], 23 + q[1], z + q[2]]; m.box(-3, 3, -1.5, 1.5, 0.5, 2.3, yel); m.box(-2.2, -0.4, -1.1, 1.1, 2.3, 3.6, yel); m.rod([-1.2, 0, 3.4], [6.5, 0, 6.8], 0.3, yel, 6); m.rod([6.5, 0, 6.8], [6.5, 0, 4.6], 0.05, blk, 4); for (const x of [-2.1, 0, 2.1]) for (const y of [-1.55, 1.55]) wheel(m, x, y, 0.55, 0.55, 0.22); m.map = null; }
+    // aloft: the big air-search aerial, a dome and whips
+    m.box(121.6, 122.2, 28.3, 35.7, 59.2, 62.4, [0.30, 0.32, 0.33]); for (let i = 0; i < 7; i++) m.rod([121.5, 28.6 + i * 1.15, 59.3], [121.5, 28.6 + i * 1.15, 62.3], 0.05, [0.2, 0.21, 0.22], 4);
+    { const dome = (zc, r) => { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832; o.push([132 + r * Math.cos(a), 31 + r * Math.sin(a), zc]); } return o; }; m.skin([dome(I.top, 1.6), dome(I.top + 1.3, 1.6), dome(I.top + 2.3, 1.15), dome(I.top + 2.9, 0.4)], [0.82, 0.83, 0.80]); m.cap(dome(I.top + 2.9, 0.4), [0.82, 0.83, 0.80]); }
+    for (const [s, w] of [[I.s0 + 2, I.w1 - 1], [I.s1 - 3, I.w1 - 1], [I.s0 + 12, I.w0 + 1.5], [20, -21], [300, 19], [250, -40]]) m.rod([s, w, s > 100 && s < 160 ? I.top - 8 : z - 1], [s + 0.6, w + (w < 0 ? -1.6 : 1.6) * (s > 100 && s < 160 ? 0 : 1), (s > 100 && s < 160 ? I.top + 7 : z + 7)], 0.05, [0.13, 0.13, 0.14], 4);
     // parked aircraft, wings folded
     for (const q of PARKED) { const c = Math.cos(q[2]), s = Math.sin(q[2]); m.map = b => [q[0] + b[0] * c - b[1] * s, q[1] + b[0] * s + b[1] * c, z + REST + b[2]]; fighter(m, L.jets, { fold: true, gear: true }); }
     m.map = null;
@@ -520,6 +568,7 @@ void main() {
     const col = i => [x * r[i] + ox * f[i], y * u[i] + oy * f[i], a * f[i], f[i]];
     return new Float32Array([...col(0), ...col(1), ...col(2), 0, 0, b, 0]);
   }
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const bodyMatrix = (f, r, u, x, y, z) => new Float32Array([f[0], f[1], f[2], 0, r[0], r[1], r[2], 0, u[0], u[1], u[2], 0, x, y, z, 1]);
   function shipMatrix(c, sw, cam, drop) {
     const sh = Math.sin(c.hdg), ch = Math.cos(c.hdg), a = DECK.len / 2, pit = sw ? sw.pitch : drop * 0.0012, rol = sw ? sw.roll : drop * 0.004;
@@ -532,12 +581,21 @@ void main() {
     gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' }) || canvas.getContext('experimental-webgl');
     if (!gl) return false;
     aniso = gl.getExtension('EXT_texture_filter_anisotropic');
-    P.sky = program(SKY_V, SKY_F, ['aP']); P.mesh = program(MESH_V, MESH_F, ['aP', 'aN', 'aC', 'aT']); P.spr = program(SPR_V, SPR_F, ['aP', 'aT', 'aC']);
+    P.sky = program(SKY_V, SKY_F, ['aP']); P.mesh = program(MESH_V, MESH_F, ['aP', 'aN', 'aC', 'aT']); P.depth = program(DEPTH_V, DEPTH_F, ['aP']);
+    SH.ok = false;
+    if (!small && gl.getExtension('WEBGL_depth_texture')) {
+      SH.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, SH.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, SH.size, SH.size, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA4, SH.size, SH.size);
+      SH.fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, SH.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, SH.tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
+      SH.ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } P.spr = program(SPR_V, SPR_F, ['aP', 'aT', 'aC']);
     T.noise = texture(seaTile(), { repeat: true }); T.own = texture(deckPaint(LOOKS.own)); T.foe = texture(deckPaint(LOOKS.foe));
     T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
     const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
     build('own', m => carrier(m, LOOKS.own, true)); build('crew', crew); SHOOT.forEach(([face, pose], i) => build('shooter' + i, m => person(m, SHOOTER[0], SHOOTER[1], face, JERSEY.yellow, pose))); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
-    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('jetIn', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, open: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
+    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('canopy', canopyMesh); build('jetIn', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, open: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
     for (const k in PARTS) { if (PARTS[k].length > 1) { build(k + 'L', m => PARTS[k](m, -1)); build(k + 'R', m => PARTS[k](m, 1)); } else build(k, PARTS[k]); }
     build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh); for (const s of SWITCHES) build('sw_' + s.k, m => switchMesh(m, s));
     M.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -620,22 +678,20 @@ void main() {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.noise);
     enable(1); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    // everything solid
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.useProgram(P.mesh.p); const v = P.mesh.u; lights(v, L, sun); enable(4);
-    gl.uniformMatrix4fv(v.uVP, false, cam.vp); gl.uniform1f(v.uZ, cam.z); gl.uniform1f(v.uFloor, 0); gl.uniform1f(v.uHaze, L.haze); gl.uniform1f(v.uGloss, 0.05); gl.uniform1f(v.uAlpha, 1);
-    gl.uniform1i(v.uN, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.noise); gl.activeTexture(gl.TEXTURE0);
-    const own = shipMatrix(sc.own, sc.sw, cam, 0);
-    drawMesh(M.own, own, T.own); if (sc.jbd) drawMesh(M.jbd, own);
-    drawMesh(M.crew, own); drawMesh(M['shooter' + (sc.shooter | 0)], own);
-    if (sc.foe) drawMesh(M.foe, shipMatrix(sc.foe, null, cam, sc.foe.sunk ? sc.foe.sinkT * 1.1 : 0), T.foe);
-    gl.uniform1f(v.uGloss, 0.25);
-    for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }
-    const p = sc.plane;
+    // everything solid: listed first, so that the sun can look at it before the eye does
+    const own = shipMatrix(sc.own, sc.sw, cam, 0), list = [], p = sc.plane;
+    const add = (mesh, mat, o) => list.push(Object.assign({ mesh, mat, tex: null, gloss: 0.05, floor: 0, wear: 0, cast: false }, o));
+    add(M.own, own, { tex: T.own, wear: 0.023, cast: true }); if (sc.jbd) add(M.jbd, own, { cast: true });
+    add(M.crew, own, { cast: true }); add(M['shooter' + (sc.shooter | 0)], own, { cast: true });
+    if (sc.foe) add(M.foe, shipMatrix(sc.foe, null, cam, sc.foe.sunk ? sc.foe.sinkT * 1.1 : 0), { tex: T.foe, wear: 0.023 });
+    for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); add(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z), { gloss: 0.25, wear: 0.3 }); }
+    let jetMat = null;
     if (p) {
       // from the cockpit the pilot sees their own wings and tail too: the same jet, without the canopy that would be round their head
-      const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(sc.inside ? M.jetIn : M.jet, mat);
+      const r = cross(p.f, p.u), jet = { gloss: 0.32, floor: -1e9, wear: 0.9, cast: true }; jetMat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z);
+      add(sc.inside ? M.jetIn : M.jet, jetMat, jet);
       // a part turned about the wing's own axis at its hinge: a positive angle lifts what is behind the hinge
-      const part = (name, H, a) => { const c = Math.cos(a), s = Math.sin(a), f = p.f, u = p.u; drawMesh(M[name], bodyMatrix([f[0] * c - u[0] * s, f[1] * c - u[1] * s, f[2] * c - u[2] * s], r, [u[0] * c + f[0] * s, u[1] * c + f[1] * s, u[2] * c + f[2] * s], p.x - cam.x + f[0] * H[0] + r[0] * H[1] + u[0] * H[2], p.y - cam.y + f[1] * H[0] + r[1] * H[1] + u[1] * H[2], p.z - cam.z + f[2] * H[0] + r[2] * H[1] + u[2] * H[2])); };
+      const part = (name, H, a) => { const c = Math.cos(a), s = Math.sin(a), f = p.f, u = p.u; add(M[name], bodyMatrix([f[0] * c - u[0] * s, f[1] * c - u[1] * s, f[2] * c - u[2] * s], r, [u[0] * c + f[0] * s, u[1] * c + f[1] * s, u[2] * c + f[2] * s], p.x - cam.x + f[0] * H[0] + r[0] * H[1] + u[0] * H[2], p.y - cam.y + f[1] * H[0] + r[1] * H[1] + u[1] * H[2], p.z - cam.z + f[2] * H[0] + r[2] * H[1] + u[2] * H[2]), jet); };
       const sp = p.sp || 0, sr = p.sr || 0, flap = p.flapPos || 0, up = 1 - p.gearPos;
       part('stabL', HINGE.stab, 0.30 * sp - 0.10 * sr); part('stabR', HINGE.stab, 0.30 * sp + 0.10 * sr);
       part('flapL', HINGE.flap, -0.62 * flap); part('flapR', HINGE.flap, -0.62 * flap);
@@ -644,13 +700,31 @@ void main() {
       if (p.brakePos > 0.02) part('brake', HINGE.brake, 0.9 * p.brakePos);
       if (p.gearPos > 0.03) { part('nose', HINGE.nose, -1.5 * up); part('mainL', HINGE.main, 1.45 * up); part('mainR', HINGE.main, 1.45 * up); }
     }
+    // the sun's picture of our ship and whatever stands on it or flies close by: a square of sea 410 m across, seen from where the light comes
+    let lvp = null;
+    if (SH.ok) {
+      const R = unit(cross(sun, [0, 0, 1])), U = cross(R, sun), E = 205, D = 320, c = [own[12] + own[0] * 160 + own[8] * 20, own[13] + own[1] * 160 + own[9] * 20, own[14] + own[2] * 160 + own[10] * 20];
+      lvp = new Float32Array([R[0] / E, U[0] / E, -sun[0] / D, 0, R[1] / E, U[1] / E, -sun[1] / D, 0, R[2] / E, U[2] / E, -sun[2] / D, 0, -dot3(c, R) / E, -dot3(c, U) / E, dot3(c, sun) / D, 1]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, SH.fb); gl.viewport(0, 0, SH.size, SH.size); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.colorMask(false, false, false, false); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(2, 4); gl.useProgram(P.depth.p); enable(1); gl.uniformMatrix4fv(P.depth.u.uLVP, false, lvp);
+      for (const q of list) if (q.cast) { gl.uniformMatrix4fv(P.depth.u.uM, false, q.mat); gl.bindBuffer(gl.ARRAY_BUFFER, q.mesh.b); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 44, 0); gl.drawArrays(gl.TRIANGLES, 0, q.mesh.n); }
+      gl.disable(gl.POLYGON_OFFSET_FILL); gl.colorMask(true, true, true, true); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+    }
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.useProgram(P.mesh.p); const v = P.mesh.u; lights(v, L, sun); enable(4);
+    gl.uniformMatrix4fv(v.uVP, false, cam.vp); gl.uniform1f(v.uZ, cam.z); gl.uniform1f(v.uHaze, L.haze); gl.uniform1f(v.uAlpha, 1);
+    gl.uniform1i(v.uN, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.noise);
+    gl.uniform1i(v.uSh, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lvp ? SH.tex : T.white); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(v.uShOn, lvp ? 1 : 0); if (lvp) gl.uniformMatrix4fv(v.uLVP, false, lvp);
+    for (const q of list) { gl.uniform1f(v.uGloss, q.gloss); gl.uniform1f(v.uFloor, q.floor); gl.uniform1f(v.uWear, q.wear); drawMesh(q.mesh, q.mat, q.tex); }
+    // the canopy last: glass, with the pilot seen through it
+    if (p && !sc.inside) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(v.uAlpha, 0.42); gl.uniform1f(v.uGloss, 1.5); gl.uniform1f(v.uWear, 0); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.canopy, jetMat); gl.disable(gl.BLEND); gl.uniform1f(v.uAlpha, 1); }
     flushSprites(cam);
     if (sc.inside) drawCockpit(sc, L, sun);
   }
   function drawCockpit(sc, L, sun) {
     const cam = sc.cam, p = sc.plane, r = cross(p.f, p.u), h = sc.head, v = P.mesh.u;
     gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(P.mesh.p); enable(4); lights(v, L, sun);
-    gl.uniformMatrix4fv(v.uVP, false, perspective(cam, 0.03, 20)); gl.uniform1f(v.uZ, 0); gl.uniform1f(v.uFloor, -1e9); gl.uniform1f(v.uHaze, 0); gl.uniform1f(v.uGloss, 0.10);
+    gl.uniformMatrix4fv(v.uVP, false, perspective(cam, 0.03, 20)); gl.uniform1f(v.uZ, 0); gl.uniform1f(v.uFloor, -1e9); gl.uniform1f(v.uHaze, 0); gl.uniform1f(v.uGloss, 0.10); gl.uniform1f(v.uShOn, 0); gl.uniform1f(v.uWear, 0); gl.uniform1f(v.uAlpha, 1);
     const at = (x, y, z) => bodyMatrix(p.f, r, p.u, p.f[0] * x + r[0] * y + p.u[0] * z, p.f[1] * x + r[1] * y + p.u[1] * z, p.f[2] * x + r[2] * y + p.u[2] * z);
     drawMesh(M.cockpit, at(-h[0], -h[1], -h[2]), T.panel);
     // stick and throttle move with the hands

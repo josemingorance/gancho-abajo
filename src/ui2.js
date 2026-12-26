@@ -472,15 +472,15 @@
   const radio = (who, text, clip, bad, wait) => radioQ.push({ who, text, clip, bad: !!bad, at: performance.now() + (wait || 0) * 1000 });
   function chatter(e) {
     const rival = state.mode === 'play' && state.enemy && !state.enemy.sunk;
-    if (e.type === 'ready') { if (state.mode === 'free' && fx.lostFree) { fx.lostFree = false; if (meta.free !== 'cat') { freeStart(); return; } } radio('cat', ME + ', en tensión. Motor al tope y saluda.', 'cat-ready', false, 0.4); }
-    else if (e.type === 'salute') { fx.salT = state.t; radio('cat', 'Saludo recibido.', 'cat-salute'); }
-    else if (e.type === 'airborne') radio('boss', ME + ', en el aire.' + (rival ? ' Buena caza.' : ''), rival ? 'boss-hunt' : 'boss-air', false, 1.2);
-    else if (e.type === 'trap') radio('boss', ME + ' a bordo. Cable ' + e.wire + '.', 'boss-trap' + e.wire, false, 2.4);
-    else if (e.type === 'bolter') radio('lso', 'Bolter, bolter. Motor a fondo.', 'lso-bolter', true);
-    else if (e.type === 'lowfuel') radio('ctl', ME + ', combustible justo. Vuelve a casa.', 'ctl-fuel', true);
-    else if (e.type === 'raid') radio('boss', 'Bombarderos rumbo al barco.', 'boss-raid', true);
-    else if (e.type === 'sunk') radio('boss', 'Blanco hundido. Buen trabajo. Vuelve a cubierta.', 'boss-sunk', false, 1.5);
-    else if (e.type === 'parked') radio('cat', 'En la catapulta. Te rearmamos.', 'cat-parked', false, 0.6);
+    if (e.type === 'ready') { if (state.mode === 'free' && fx.lostFree) { fx.lostFree = false; if (meta.free !== 'cat') { freeStart(); return; } } radio('cat', '¡' + ME + ', en tensión! Motor a tope y me saludas.', 'cat-ready', false, 0.4); }
+    else if (e.type === 'salute') { fx.salT = state.t; radio('cat', '¡Saludo recibido! ¡Agárrate!', 'cat-salute'); }
+    else if (e.type === 'airborne') radio('boss', ME + ', en el aire.' + (rival ? ' Buena caza, y tráemelo entero.' : ' Buen despegue.'), rival ? 'boss-hunt' : 'boss-air', false, 1.2);
+    else if (e.type === 'trap') radio('boss', ME + ' a bordo, cable ' + ['uno. Por los pelos.', 'dos. Vale.', 'tres. Así se hace.', 'cuatro. Un poco largo.'][e.wire - 1], 'boss-trap' + e.wire, false, 2.4);
+    else if (e.type === 'bolter') radio('lso', '¡Bolter, bolter! ¡Motor a fondo y otra vuelta!', 'lso-bolter', true);
+    else if (e.type === 'lowfuel') radio('ctl', ME + ', vas justo de combustible. Vuelve a casa ya.', 'ctl-fuel', true);
+    else if (e.type === 'raid') radio('boss', '¡Atención! Bombarderos rumbo al barco.', 'boss-raid', true);
+    else if (e.type === 'sunk') radio('boss', '¡Blanco hundido! Buen trabajo, ' + ME.toLowerCase() + '. Vuelve a casa.', 'boss-sunk', false, 1.5);
+    else if (e.type === 'parked') radio('cat', ME + ', en la catapulta. Te rearmamos en un momento.', 'cat-parked', false, 0.6);
     else if (e.type === 'lost') { radioQ.length = 0; Snd.hush(); if (state.mode === 'free') fx.lostFree = true; }
   }
   // The catapult officer's pose: winding up while the engines run, then salute, deck and point, in step with the simulation's own wait.
