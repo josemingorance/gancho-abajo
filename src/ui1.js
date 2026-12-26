@@ -143,7 +143,7 @@
   };
 
   // ----- session -----
-  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, land: false, outside: 0, zoom: false, labels: false, hover: null, point: null, lastPlay: 'play' };
+  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, land: false, outside: 0, zoom: false, labels: false, hover: null, point: null, device: 'keys', lastPlay: 'play' };
   let state = null, prev = null, acc = 0;
   const fx = { shake: 0, flash: 0, fade: 0, puffs: [], toasts: [], call: null, gmax: 1 };
   const board = [];                                     // the greenie board: the last passes, as the signal officer marked them
@@ -193,8 +193,9 @@
     const p = state.plane, on = k => held.has(k) || tapped.has(k), d = (a, b) => (held.has(a) ? 1 : 0) - (held.has(b) ? 1 : 0), way = meta.flip ? -1 : 1, lean = tiltInput(p);
     keys.roll = Sim.stick(keys.roll, d('right', 'left'), dt); keys.pitch = Sim.stick(keys.pitch, d('down', 'up') * way, dt); keys.yaw = Sim.stick(keys.yaw, d('yawR', 'yawL'), dt);
     let thr = (on('thrUp') ? 1 : 0) - (on('thrDown') ? 1 : 0) + joy.thr;
-    if (thr > 0 && joy.thr <= 0 && p.lever >= MIL - 0.004 && p.lever < MIL + 0.02 && !hand.burner) thr = 0;
-    if (thr > 0 && !hand.burner && p.lever < MIL && p.lever + 0.42 * dt * thr > MIL) thr = (MIL - p.lever) / (0.42 * dt);
+    const burner = joy.thr > 0 ? pad.burner : hand.burner;
+    if (thr > 0 && p.lever >= MIL - 0.004 && p.lever < MIL + 0.02 && !burner) thr = 0;
+    if (thr > 0 && !burner && p.lever < MIL && p.lever + 0.42 * dt * thr > MIL) thr = (MIL - p.lever) / (0.42 * dt);
     const out = Object.assign({}, Sim.NO_INPUT, {
       roll: clamp(keys.roll + touch.roll + mouse.roll + joy.roll + lean.roll, -1, 1), pitch: clamp(keys.pitch + touch.pitch * way + mouse.pitch * way + joy.pitch + lean.pitch, -1, 1), yaw: clamp(keys.yaw + joy.yaw, -1, 1),
       steer: true, thr: clamp(thr, -1, 1), fire: on('fire') || mouse.fire || joy.fire, brake: on('brake') || joy.brake, trim: clamp((on('trimUp') ? 1 : 0) - (on('trimDown') ? 1 : 0) + joy.trim, -1, 1)
@@ -227,29 +228,75 @@
   });
 
   // ----- joystick or gamepad -----
-  const AXES = [['roll', 'Alabeo', 'Lleva la palanca a la derecha'], ['pitch', 'Cabeceo', 'Tira de la palanca hacia ti'], ['yaw', 'Pedales', 'Pisa o gira a la derecha'], ['lever', 'Motor', 'Lleva el motor al máximo']];
-  const BUTTONS = [['fire', 'Disparar'], ['weapon', 'Cambiar de arma'], ['gear', 'Tren'], ['flaps', 'Flaps'], ['hook', 'Gancho'], ['brake', 'Aerofreno y frenos'], ['assist', 'Ayuda de apontaje'], ['salute', 'Saludar'], ['trimUp', 'Compensar: más ángulo'], ['trimDown', 'Compensar: menos ángulo'], ['home', 'Mirar al barco'], ['view', 'Vista exterior']];
-  const PAD_STANDARD = { axes: { roll: { i: 0, s: 1 }, pitch: { i: 1, s: 1 }, yaw: { i: 2, s: 1 } }, buttons: { fire: 0, brake: 1, weapon: 2, home: 3, trimDown: 4, trimUp: 5, thrDown: 6, thrUp: 7, view: 8, salute: 9, gear: 12, flaps: 13, hook: 14, assist: 15 } };
+  const AXES = [['roll', 'Alabeo', 'Lleva la palanca a la derecha'], ['pitch', 'Cabeceo', 'Tira de la palanca hacia ti'], ['yaw', 'Pedales', 'Pisa o gira a la derecha'], ['lever', 'Motor', 'Lleva el motor al máximo'], ['lookX', 'Mirar a los lados', 'Mira a la derecha'], ['lookY', 'Mirar arriba y abajo', 'Mira hacia abajo']];
+  const BUTTONS = [['fire', 'Disparar; en la catapulta, saludar'], ['weapon', 'Cambiar de arma'], ['gear', 'Tren'], ['flaps', 'Flaps'], ['hook', 'Gancho'], ['brake', 'Aerofreno y frenos'], ['assist', 'Ayuda de apontaje'], ['auto', 'Apontaje automático'], ['thrUp', 'Motor: más'], ['thrDown', 'Motor: menos'], ['yawL', 'Pedal izquierdo'], ['yawR', 'Pedal derecho'], ['salute', 'Saludar'], ['trimUp', 'Compensar: más ángulo'], ['trimDown', 'Compensar: menos ángulo'], ['tow', 'Remolque, o repetir'], ['zoom', 'Zoom'], ['home', 'Mirar al barco'], ['view', 'Cámaras'], ['pause', 'Pausa']];
+  // A gamepad as browsers number it (an Xbox pad, for one): left stick flies, right stick looks, triggers are the throttle, bumpers the pedals,
+  // A fires, B brakes, X changes weapon, Y lands by itself, the cross works gear, flaps, hook and aid, View changes camera, Menu pauses.
+  const PAD_STANDARD = { axes: { roll: { i: 0, s: 1 }, pitch: { i: 1, s: 1 }, lookX: { i: 2, s: 1 }, lookY: { i: 3, s: 1 } }, buttons: { fire: 0, brake: 1, weapon: 2, auto: 3, yawL: 4, yawR: 5, thrDown: 6, thrUp: 7, view: 8, pause: 9, tow: 10, zoom: 11, gear: 12, flaps: 13, hook: 14, assist: 15 } };
   const PAD_JOYSTICK = { axes: { roll: { i: 0, s: 1 }, pitch: { i: 1, s: 1 }, yaw: { i: 5, s: 1 }, lever: { i: 6, s: -1 } }, buttons: { fire: 0, weapon: 1, hook: 2, gear: 3, flaps: 4, assist: 5, salute: 6, brake: 7, trimUp: 8, trimDown: 9, home: 10, view: 11 } };
-  const pad = { now: null, was: [], lever: null, learn: null };
+  const PAD_HELD = ['fire', 'brake', 'trimUp', 'trimDown', 'thrUp', 'thrDown', 'yawL', 'yawR'];
+  const pad = { now: null, was: [], lever: null, learn: null, held: {}, look: false, rt: 0, burner: false, shotT: 0 };
   const padMap = g => meta.pads[g.id] || (g.mapping === 'standard' ? PAD_STANDARD : PAD_JOYSTICK);
+  const usingPad = () => joy.on && ui.device === 'pad';
+  // Words for whatever is in the pilot's hands: keys, a touch screen or a gamepad.
+  const hint = (keysText, touchText, padText) => usingPad() ? padText : view.touch ? touchText : keysText;
   function findPad() {
     if (!navigator.getGamepads) return null;
     let list; try { list = navigator.getGamepads(); } catch (e) { return null; }
     for (const g of list || []) if (g && g.connected !== false && g.axes.length >= 2) return g;
     return null;
   }
+  function padNotes() { for (const id of ['pad-note', 'pad-note2']) $(id).hidden = !joy.on; }
+  function rumble(strong, weak, ms) {
+    const g = usingPad() && findPad(), act = g && g.vibrationActuator;
+    if (!act || !act.playEffect) return;
+    try { const r = act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* a nicety */ }
+  }
   function pollPad() {
     const g = findPad();
-    if (!g) { if (joy.on) { joy.on = false; joy.roll = joy.pitch = joy.yaw = joy.thr = joy.trim = 0; joy.fire = joy.brake = false; pad.now = null; paintHelp(); } return; }
-    if (!joy.on || pad.now !== g.id) { joy.on = true; pad.now = g.id; pad.was = g.buttons.map(b => b.pressed); pad.lever = null; paintHelp(); if (ui.mode === 'play') banner('Mando conectado. Con K ves y cambias sus botones'); }
+    if (!g) {
+      if (joy.on) { joy.on = false; joy.roll = joy.pitch = joy.yaw = joy.thr = joy.trim = 0; joy.fire = joy.brake = false; for (const k in pad.held) if (pad.held[k]) { pad.held[k] = false; release(k); } pad.now = null; paintHelp(); padNotes(); }
+      return;
+    }
+    if (!joy.on || pad.now !== g.id) { joy.on = true; pad.now = g.id; pad.was = g.buttons.map(b => b.pressed); pad.lever = null; ui.device = 'pad'; paintHelp(); padNotes(); banner(g.mapping === 'standard' ? 'Mando conectado: palanca izquierda para volar, gatillos para el motor' : 'Joystick conectado. Con K ves y cambias sus botones'); }
     if (pad.learn) { learn(g); return; }
-    const m = padMap(g), axis = k => { const a = m.axes[k]; if (!a || typeof g.axes[a.i] !== 'number') return 0; const v = g.axes[a.i] * a.s, q = Math.abs(v); return q < 0.05 ? 0 : Math.sign(v) * Math.pow((q - 0.05) / 0.95, 1.35); };
+    const m = padMap(g), dead = g.mapping === 'standard' ? 0.12 : 0.05;
+    const axis = k => { const a = m.axes[k]; if (!a || typeof g.axes[a.i] !== 'number') return 0; const v = g.axes[a.i] * a.s, q = Math.abs(v); return q < dead ? 0 : Math.sign(v) * Math.pow((q - dead) / (1 - dead), 1.35); };
     const btn = k => { const b = g.buttons[m.buttons[k]]; return b ? (b.pressed ? Math.max(b.value, 0.5) : b.value > 0.1 ? b.value : 0) : 0; };
+    const hit = k => { const i = m.buttons[k], b = g.buttons[i]; return !!b && b.pressed && !pad.was[i]; };
+    if (g.buttons.some((b, i) => b.pressed && !pad.was[i]) || Math.abs(axis('roll')) + Math.abs(axis('pitch')) > 0.3) ui.device = 'pad';
+    if (!playing()) {
+      // out of the cockpit the pad works the cards: A is yes, B is back, Menu is pause
+      joy.roll = joy.pitch = joy.yaw = joy.thr = joy.trim = 0; joy.fire = joy.brake = false;
+      for (const k in pad.held) if (pad.held[k]) { pad.held[k] = false; release(k); }
+      if (ui.help) { if (hit('brake') || hit('pause')) closeHelp(); }
+      else if (ui.shop) { if (hit('brake') || hit('pause')) closeShop(); }
+      else if (ui.mode === 'title') { if (hit('fire')) begin('play'); else if (hit('weapon')) begin('school'); else if (hit('auto')) begin('free'); }
+      else if (ui.mode === 'over') { if (hit('fire')) begin(ui.lastPlay); else if (hit('brake')) startDemo(); }
+      else if (ui.paused) { if (hit('pause') || hit('fire')) setPaused(false); }
+      pad.was = g.buttons.map(b => b.pressed);
+      return;
+    }
+    const p = state.plane;
     joy.roll = clamp(axis('roll'), -1, 1); joy.pitch = clamp(axis('pitch'), -1, 1); joy.yaw = clamp(axis('yaw'), -1, 1);
-    joy.fire = btn('fire') > 0.3; joy.brake = btn('brake') > 0.3; joy.trim = (btn('trimUp') > 0.3 ? 1 : 0) - (btn('trimDown') > 0.3 ? 1 : 0); joy.thr = btn('thrUp') - btn('thrDown');
-    if (m.axes.lever && typeof g.axes[m.axes.lever.i] === 'number') { const v = clamp((g.axes[m.axes.lever.i] * m.axes.lever.s + 1) / 2, 0, 1); if (pad.lever === null) pad.lever = v; else if (Math.abs(v - pad.lever) > 0.012) { pad.lever = v; if (playing()) hand.lever = v; } }
-    g.buttons.forEach((b, i) => { if (b.pressed && !pad.was[i] && playing()) for (const k in m.buttons) if (m.buttons[k] === i && !['fire', 'brake', 'trimUp', 'trimDown', 'thrUp', 'thrDown'].includes(k)) flick(k); });
+    joy.fire = btn('fire') > 0.3 && p.state === 'fly'; joy.brake = btn('brake') > 0.3; joy.trim = (btn('trimUp') > 0.3 ? 1 : 0) - (btn('trimDown') > 0.3 ? 1 : 0);
+    // the trigger stops at full dry power, like the keys: let go and squeeze again for the afterburner
+    const up = btn('thrUp'); if (up > 0.1 && !(pad.rt > 0.1)) pad.burner = p.lever >= MIL - 0.004; pad.rt = up; joy.thr = up - btn('thrDown');
+    if (m.axes.lever && typeof g.axes[m.axes.lever.i] === 'number') { const v = clamp((g.axes[m.axes.lever.i] * m.axes.lever.s + 1) / 2, 0, 1); if (pad.lever === null) pad.lever = v; else if (Math.abs(v - pad.lever) > 0.012) { pad.lever = v; hand.lever = v; } }
+    for (const k of ['yawL', 'yawR']) { const on = btn(k) > 0.3; if (on !== !!pad.held[k]) { pad.held[k] = on; if (on) press(k); else release(k); } }
+    // the right stick turns the head as far as it is pushed, and lets it come back
+    const lx = axis('lookX'), ly = axis('lookY');
+    if (lx || ly) { pad.look = true; look.yaw = lx * (ui.outside ? 3.1 : 2.3); look.pitch = clamp(-ly * 1.1, -0.95, 1.2); } else if (pad.look) { pad.look = false; look.yaw = look.pitch = 0; }
+    if ((ui.auto || ui.land) && (Math.abs(joy.roll) > 0.35 || Math.abs(joy.pitch) > 0.35 || joy.thr !== 0)) takeOver('stick');
+    g.buttons.forEach((b, i) => {
+      if (!b.pressed || pad.was[i]) return;
+      for (const k in m.buttons) if (m.buttons[k] === i) {
+        if (k === 'fire') { if (p.state === 'cat') flick('salute'); else takeOver(k); }
+        else if (k === 'pause') setPaused(true);
+        else if (PAD_HELD.includes(k)) takeOver(k);
+        else { takeOver(k); flick(k); }
+      }
+    });
     pad.was = g.buttons.map(b => b.pressed);
   }
   // Teach a function: the next axis that moves far enough, or the next button, becomes the one that does it, and stops doing what it did before.

@@ -242,23 +242,23 @@
   // One line of plain advice, only when there is something to do about it.
   function drawPrompt(p, a, y, now) {
     if (ui.land) { const s = 'APONTAJE AUTOMÁTICO: ' + ({ home: 'VUELTA AL BARCO', final: 'EN LA SENDA', around: 'OTRA VUELTA', taxi: 'RODANDO A LA CATAPULTA' }[state.ap.phase] || 'EN MARCHA') + ' · CUALQUIER MANDO LO QUITA', size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', '#7dffa8'); }
-    let s = '', bad = false; const key = view.touch ? { h: '', g: '', f: '' } : { h: 'H ', g: 'G ', f: 'F ' }, play = ui.mode === 'play', kt = p.kcas / KT;
+    let s = '', bad = false; const key = usingPad() ? { h: '← ', g: '↑ ', f: '↓ ' } : view.touch ? { h: '', g: '', f: '' } : { h: 'H ', g: 'G ', f: 'F ' }, play = ui.mode === 'play', kt = p.kcas / KT;
     const flying = p.state === 'fly' && !p.wow, rel = Math.hypot(p.vx - Math.sin(state.own.hdg) * state.own.v, p.vy - Math.cos(state.own.hdg) * state.own.v);
-    if (p.state === 'cat') s = p.go > 0 ? 'SALUDO DEVUELTO: MANOS FUERA, QUE SALES' : !p.ready ? 'EN CATAPULTA · REPOSTANDO Y REARMANDO' : p.n < 0.93 ? (view.touch ? 'SUBE EL MOTOR AL TOPE' : 'W: MOTOR AL TOPE') : view.touch ? 'PULSA SALUDA Y SALES' : 'INTRO: SALUDA Y SALES';
+    if (p.state === 'cat') s = p.go > 0 ? 'SALUDO DEVUELTO: MANOS FUERA, QUE SALES' : !p.ready ? 'EN CATAPULTA · REPOSTANDO Y REARMANDO' : p.n < 0.93 ? hint('W: MOTOR AL TOPE', 'SUBE EL MOTOR AL TOPE', 'RT: MOTOR AL TOPE') : hint('INTRO: SALUDA Y SALES', 'PULSA SALUDA Y SALES', 'A: SALUDA Y SALES');
     else if (p.out > 0) { s = 'SIN VISIÓN POR EXCESO DE G'; bad = true; }
     else if (flying) {
       const vs = -p.vs, pull = vs > 12 && !Sim.landingLaw(p) && p.z < vs * 2.2 + vs * vs / 55 + 25;
       if (p.stall) { s = 'PÉRDIDA: PALANCA ADELANTE Y MOTOR'; bad = true; }
       else if (pull) { s = 'TIRA · TIRA'; bad = true; if (now - (fx.betty || 0) > 700 && play) { fx.betty = now; Snd.warn(); } }
       else if (p.fast) { s = 'EXCESO DE VELOCIDAD CON EL TREN FUERA'; bad = true; }
-      else if (a.d > 0 && a.d < 7000 && a.d > 900 && p.z < 900 && Math.abs(p.roll) < 1 && Math.abs(a.off) < 0.5 && Math.abs(a.c) < 900 && !(p.gear && p.flap === 2 && p.hook) && !(state.mode === 'play' && state.enemy && !state.enemy.sunk && p.rockets + p.bombs > 0)) s = !p.gear && kt > 255 ? 'PARA APONTAR: BAJA DE 250 NUDOS · ' + (view.touch ? 'MOTOR ATRÁS Y FRENO' : 'S MOTOR ATRÁS · B FRENO') : 'PARA APONTAR: ' + [!p.gear && key.g + 'TREN', p.flap !== 2 && key.f + 'FLAPS', !p.hook && key.h + 'GANCHO'].filter(Boolean).join(' · ');
+      else if (a.d > 0 && a.d < 7000 && a.d > 900 && p.z < 900 && Math.abs(p.roll) < 1 && Math.abs(a.off) < 0.5 && Math.abs(a.c) < 900 && !(p.gear && p.flap === 2 && p.hook) && !(state.mode === 'play' && state.enemy && !state.enemy.sunk && p.rockets + p.bombs > 0)) s = !p.gear && kt > 255 ? 'PARA APONTAR: BAJA DE 250 NUDOS · ' + hint('S MOTOR ATRÁS · B FRENO', 'MOTOR ATRÁS Y FRENO', 'LT MOTOR ATRÁS · B FRENO') : 'PARA APONTAR: ' + [!p.gear && key.g + 'TREN', p.flap !== 2 && key.f + 'FLAPS', !p.hook && key.h + 'GANCHO'].filter(Boolean).join(' · ');
       else if (Sim.landingLaw(p) && p.assist === 0 && a.d > 300 && a.d < 5000 && Math.abs(a.c) < 500 && state.traps < 2) s = 'MOTOR: ALTURA · PALANCA: ÁNGULO (α 8,1)';
     } else if (p.state === 'fly' && p.wow) {
-      if (p.wire && rel < 1) s = state.mode === 'school' ? 'ENGANCHADO' : view.touch ? 'SUBE EL GANCHO' : 'H: SUBE EL GANCHO';
+      if (p.wire && rel < 1) s = state.mode === 'school' ? 'ENGANCHADO' : hint('H: SUBE EL GANCHO', 'SUBE EL GANCHO', '←: SUBE EL GANCHO');
       else if (!p.wire && rel < 14 && state.mode !== 'school') {
-        const q = Sim.shipFrame(state.own, p), err = Sim.wrap(p.hdg - state.own.hdg) / Sim.DEG, tow = view.touch ? 'REMOLQUE' : 'R: REMOLQUE';
+        const q = Sim.shipFrame(state.own, p), err = Sim.wrap(p.hdg - state.own.hdg) / Sim.DEG, tow = hint('R: REMOLQUE', 'REMOLQUE', 'L3: REMOLQUE');
         if (Math.hypot(q.s - Sim.CAT.s, q.w - Sim.CAT.w) < 9) s = Math.abs(err) >= 15 ? 'EN LA CATAPULTA, PERO TORCIDO: MORRO A LA ' + (err > 0 ? 'IZQUIERDA' : 'DERECHA') + ' O ' + tow : p.lever >= 0.05 ? 'EN LA CATAPULTA: MOTOR AL RALENTÍ' : rel > 0.6 ? 'EN LA CATAPULTA: FRENA' : 'CASI EN LA CATAPULTA: UN POCO MÁS O ' + tow;
-        else s = view.touch ? 'RUEDA HASTA LA CATAPULTA 1 O PULSA REMOLQUE' : 'RUEDA HASTA LA CATAPULTA 1: A D GIRAN, B FRENA · R: REMOLQUE';
+        else s = hint('RUEDA HASTA LA CATAPULTA 1: A D GIRAN, B FRENA · R: REMOLQUE', 'RUEDA HASTA LA CATAPULTA 1 O PULSA REMOLQUE', 'RUEDA HASTA LA CATAPULTA 1: LA PALANCA GIRA, B FRENA · L3: REMOLQUE');
       }
       else if (!p.wire && rel > 25 && p.hook) { s = 'LARGO: MOTOR A FONDO'; bad = true; }
     }
@@ -455,14 +455,15 @@
       else if (e.type === 'touch') { const q = Sim.landPoint(state.own, e.l, e.c); puff('smoke', q.x, q.y, DECK.z + 0.5, 1.2, 0.9, 4, 2, p.vx * 0.5, p.vy * 0.5); }
       if (!live) continue;
       chatter(e);
+      if (e.type === 'launch') rumble(0.9, 0.7, 2300); else if (e.type === 'trap') rumble(1, 1, 700); else if (e.type === 'touch') rumble(clamp(e.sink / 5, 0.3, 1), 0.3, 220); else if (e.type === 'hit' || e.type === 'lost') rumble(1, 0.8, e.type === 'lost' ? 900 : 300); else if (e.type === 'shoot' && performance.now() - pad.shotT > 90) { pad.shotT = performance.now(); rumble(0, 0.4, 70); } else if (e.type === 'rocket' || e.type === 'bomb') rumble(0.4, 0.5, 160);
       if (e.type === 'shoot') { Snd.shot(); fx.shake = Math.max(fx.shake, 0.28); }
       else if (e.type === 'rocket') Snd.rocket(); else if (e.type === 'bomb') Snd.bomb();
-      else if (e.type === 'launch') { Snd.launch(); fx.shake = 0.9; } else if (e.type === 'airborne') { Snd.clunk(); if (state.sunk + state.traps === 0) banner('En el aire. ' + (view.touch ? 'Tren arriba y flaps arriba' : 'G: tren arriba · F: flaps arriba')); }
+      else if (e.type === 'launch') { Snd.launch(); fx.shake = 0.9; } else if (e.type === 'airborne') { Snd.clunk(); if (state.sunk + state.traps === 0) banner('En el aire. ' + hint('G: tren arriba · F: flaps arriba', 'Tren arriba y flaps arriba', 'Cruceta ↑: tren arriba · ↓: flaps arriba')); }
       else if (e.type === 'gear' || e.type === 'hook' || e.type === 'flaps') { Snd.clunk(); toast(e.type === 'gear' ? 'TREN ' + (e.down ? 'ABAJO' : 'ARRIBA') : e.type === 'hook' ? 'GANCHO ' + (e.down ? 'ABAJO' : 'ARRIBA') : 'FLAPS: ' + FLAPS[e.to]); }
       else if (e.type === 'weapon') { Snd.clunk(); toast(ARMS[e.weapon]); }
       else if (e.type === 'assist') { Snd.buy(); toast(e.landing ? 'APONTAJE ' + ASSIST[e.assist] : e.assist ? 'GAS AUTOMÁTICO: MANTIENE ' + Math.round(p.kcas / KT) + ' KT' : 'GAS MANUAL'); }
       else if (e.type === 'dump') toast(e.on ? 'VACIANDO COMBUSTIBLE' : 'VACIADO CERRADO');
-      else if (e.type === 'ready') { Snd.ding(); banner('Listo en catapulta. ' + (view.touch ? 'Motor al tope y saluda' : 'W: motor al tope · Intro: saluda')); fx.gmax = 1; }
+      else if (e.type === 'ready') { Snd.ding(); banner('Listo en catapulta. ' + hint('W: motor al tope · Intro: saluda', 'Motor al tope y saluda', 'RT: motor al tope · A: saluda')); fx.gmax = 1; }
       else if (e.type === 'locked') toast('ARMAS BLOQUEADAS HASTA RECOGER EL TREN', true);
       else if (e.type === 'notyet') toast('AÚN NO: SIGUEN REARMANDO', true); else if (e.type === 'lowpower') toast('SIN MOTOR AL TOPE NO HAY SALIDA', true);
       else if (e.type === 'overspeed') { Snd.warn(); toast('DEMASIADO RÁPIDO PARA EL TREN', true); }

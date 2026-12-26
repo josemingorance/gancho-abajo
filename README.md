@@ -36,7 +36,22 @@ La versión anterior, de corte arcade, está en `arcade.html`. Las dos comparten
 
 - **Ratón.** Los interruptores de la cabina se accionan con un clic: tren, flaps, gancho, ayuda, arma, vaciado, catapulta y apontaje automático. Al pasar por encima, cada mando e instrumento dice qué es. Arrastrar sirve para mirar alrededor y un clic en vacío devuelve la vista al frente.
 - **Ratón como palanca.** Con `M`, el movimiento es la palanca, la rueda es el motor, el botón izquierdo dispara y el derecho cambia de arma.
-- **Joystick o mando.** Conéctalo y pulsa un botón. En `K` se ven sus ejes y botones y se cambia cualquiera.
+- **Mando de Xbox** (o cualquiera que el navegador reconozca como estándar). Conéctalo por cable o Bluetooth y pulsa un botón con el juego delante. Se puede jugar entero sin teclado ni ratón:
+
+  | Mando | Acción |
+  | --- | --- |
+  | Palanca izquierda | Palanca de vuelo; en cubierta gira la rueda |
+  | Palanca derecha | Mirar alrededor; pulsada, zoom |
+  | `RT` · `LT` | Motor arriba y abajo. Hace tope al 80 %: suelta y vuelve a apretar `RT` para la poscombustión |
+  | `LB` · `RB` | Pedales |
+  | `A` | Disparar; en la catapulta, saludar |
+  | `B` · `X` · `Y` | Aerofreno y frenos · cambiar de arma · apontaje automático |
+  | Cruceta | `↑` tren · `↓` flaps · `←` gancho · `→` ayuda |
+  | `Vista` · `Menú` | Cámaras · pausa |
+  | Palanca izquierda pulsada | Remolque, o volver a empezar en la escuela y en vuelo libre |
+
+  En la portada, `A` empieza la misión, `X` la escuela e `Y` el vuelo libre. El mando vibra en la catapulta, al enganchar y al disparar.
+- **Joystick.** Conéctalo y pulsa un botón. En `K` se ven sus ejes y botones y se cambia cualquiera, también los del mando.
 - **Pantalla táctil.** Aparecen una palanca, una barra de motor y los botones. Funciona, pero el juego está pensado para ordenador.
 
 ### Pilotar inclinando el móvil

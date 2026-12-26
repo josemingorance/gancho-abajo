@@ -41,6 +41,7 @@
       // flight keys work whatever has the focus, and never scroll the page or press a button
       if (hold || tap || name === 'p' || name === 'k') e.preventDefault();
       if (e.repeat) return;
+      ui.device = 'keys';
       if (hold) { takeOver(hold); press(hold); } else if (tap) { takeOver(tap); flick(tap); } else if (name === 'p') setPaused(true); else if (name === 'k') openHelp();
     } else if (name === 'k' && !ui.shop && !e.repeat) { if (ui.help) closeHelp(); else openHelp(); }
     else if (name === 'p' && ui.mode === 'play' && !ui.shop && !ui.help && !e.repeat) setPaused(false);
@@ -201,9 +202,9 @@
     updateDom(); showCards();
   }
   const HELLO = {
-    play: () => view.touch ? 'En catapulta. Motor al tope y saluda' : 'En catapulta. W: motor al tope · Intro: saluda',
-    free: () => meta.free === 'air' ? 'Vuelo libre: en el aire, a 5 millas por popa. R vuelve a empezar' : meta.free === 'final' ? 'Vuelo libre: en final, a una milla. R vuelve a empezar' : view.touch ? 'Vuelo libre. Motor al tope y saluda' : 'Vuelo libre. W: motor al tope · Intro: saluda',
-    school: () => (meta.from === 'pattern' ? 'De través al barco, viento en cola' : 'En la senda, a una milla') + (view.touch ? '. Repetir empieza otra pasada' : '. R empieza otra pasada')
+    play: () => hint('En catapulta. W: motor al tope · Intro: saluda', 'En catapulta. Motor al tope y saluda', 'En catapulta. RT: motor al tope · A: saluda'),
+    free: () => meta.free === 'air' ? 'Vuelo libre: en el aire, a 5 millas por popa. R vuelve a empezar' : meta.free === 'final' ? 'Vuelo libre: en final, a una milla. R vuelve a empezar' : hint('Vuelo libre. W: motor al tope · Intro: saluda', 'Vuelo libre. Motor al tope y saluda', 'Vuelo libre. RT: motor al tope · A: saluda'),
+    school: () => (meta.from === 'pattern' ? 'De través al barco, viento en cola' : 'En la senda, a una milla') + hint('. R empieza otra pasada', '. Repetir empieza otra pasada', '. L3 empieza otra pasada')
   };
   function begin(mode) {
     Snd.wake(); resetBoard();
