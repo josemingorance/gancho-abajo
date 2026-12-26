@@ -66,6 +66,8 @@ El botón «Inclinación», en la portada y en la pausa, o «Inclinar», junto a
 
 ## Una salida completa
 
+Arriba a la izquierda tienes siempre el **objetivo**: qué toca hacer, hacia qué lado girar y a cuántas millas está. Una aguja lo señala, y en el mundo lo marca un recuadro con su nombre o, si queda fuera de la vista, una flecha en el borde de la pantalla.
+
 1. **Catapulta.** Flaps en medio, motor al tope y `Intro` para saludar. La oficial de catapulta te devuelve el saludo, toca la cubierta y señala a proa: entonces sales. Ya en el aire, tren y flaps arriba.
 2. **Ataque.** El aro del visor marca dónde caerá la bomba o el cohete si lo sueltas en ese instante. El barco rival dispara a partir de unos cuatro kilómetros.
 3. **Vuelta.** A tres millas por popa, baja de 250 nudos: tren, dos toques de flaps y gancho.
@@ -92,7 +94,7 @@ La cubierta tiene su gente, con el color de jersey de cada oficio, y cuatro voce
 - **Señales**: teniente de navío Íñigo Salcedo, «Pala». En su plataforma de popa, te habla en la senda y pone nota.
 - **Control**: brigada Lucía Ferrer. Te recoge a una milla y vigila tu combustible.
 
-Si el ordenador tiene una voz en español, la radio se oye además de leerse.
+La radio se oye con voces grabadas, una por personaje, pasadas por un filtro de radio. Son voces sintéticas: están en `voz/` y se graban con `tools/voces.py`, que usa las voces de Gemini y necesita una clave propia. El juego solo reproduce los archivos; no lleva ninguna clave ni llama a ningún servicio. Si no cargan, lee la voz del propio ordenador.
 
 ## Lo que viene
 
@@ -134,7 +136,7 @@ Fuentes públicas consultadas en diciembre de 2026. Las ecuaciones están escrit
 
 ## Detalles
 
-- El juego es un único archivo, `index.html`, sin dependencias. Se abre directamente en cualquier navegador con WebGL.
+- El juego es un único archivo, `index.html`, sin dependencias, más las grabaciones de `voz/`. Se abre directamente en cualquier navegador con WebGL.
 - Las fuentes están en `src/`. `python3 build.py` las junta en `index.html`, y las pruebas de `tests/` se lanzan con Node, por ejemplo `node tests/phys.js`.
 - Ajusta solo la nitidez si la gráfica del equipo no da abasto. Con poca batería, algunos navegadores limitan las páginas a 30 imágenes por segundo.
 - El progreso (caja, mejoras, mejor misión y ajustes) se guarda solo en tu navegador, con `localStorage`. El juego no envía datos a ningún servidor.

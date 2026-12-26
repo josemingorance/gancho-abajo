@@ -239,6 +239,46 @@
     text(a, x + 9, y + 13, 12, 'left', C.lamp); text(b, x + 9, y + 29, 11, 'left', '#e8efe9', 400);
   }
 
+  // ----- what to do now, where it is and how far: always in sight, so that nobody gets lost -----
+  function objective(p) {
+    const st = state, own = st.own, e = st.enemy, rival = st.mode === 'play' && e && !e.sunk, armed = p.rockets + p.bombs > 0;
+    if (p.state === 'cat' || p.state === 'stroke') return { what: 'DESPEGA', how: p.state === 'stroke' || p.go > 0 ? 'Manos fuera hasta dejar la cubierta' : hint('W: motor al tope · Intro: saluda', 'Motor al tope y saluda', 'RT: motor al tope · A: saluda') };
+    if (p.wow) return p.wire ? { what: 'SUELTA EL CABLE', how: hint('H sube el gancho', 'Sube el gancho', '← sube el gancho') } : { what: 'A LA CATAPULTA', how: hint('Rueda hasta la catapulta 1, o pulsa R', 'Rueda hasta la catapulta 1, o Remolque', 'Rueda hasta la catapulta 1, o pulsa L3') };
+    if (st.mode === 'school') return { what: 'APONTA', at: own, how: 'Bola ámbar entre las verdes' };
+    if (st.mode === 'free') return { what: 'VUELO LIBRE', at: own, how: 'Tu barco, por si quieres volver' };
+    if (rival && armed && p.fuel > 900) return { what: 'ATACA AL ' + e.name.toUpperCase(), at: e, how: p.gearPos > 0.2 ? 'Sube el tren: con él fuera no disparas' : 'Cohetes y bombas al barco, cañón a los bombarderos' };
+    return { what: 'VUELVE Y APONTA', at: own, how: rival && !armed ? 'Sin cohetes ni bombas: a rearmar' : p.fuel <= 900 ? 'Queda poco combustible' : 'Tren, flaps y gancho abajo al llegar' };
+  }
+  function drawObjective(p) {
+    const o = objective(p), x = 12, y = view.top + 10, w = 348, h = o.how ? 74 : 56, t = o.at;
+    let line = '', rel = 0, miles = 0;
+    if (t) {
+      rel = wrap(Math.atan2(t.x - p.x, t.y - p.y) - p.hdg) / DEG; miles = shipFar(p, t) / NM;
+      line = (Math.abs(rel) < 6 ? 'DE FRENTE' : 'GIRA A LA ' + (rel > 0 ? 'DERECHA ' : 'IZQUIERDA ') + Math.round(Math.abs(rel)) + '°') + ' · ' + dec(miles, 1) + ' MI';
+    }
+    ctx.fillStyle = 'rgba(14,16,14,.74)'; ctx.fillRect(x, y, w, h); const edge = new Path2D(); edge.rect(x, y, 3, h); ctx.fillStyle = C.lamp; ctx.fill(edge);
+    text('OBJETIVO', x + 12, y + 12, 10, 'left', '#9aa79f'); text(o.what, x + 12, y + 30, 15, 'left', C.lamp);
+    if (line) text(line, x + 12, y + 49, 12, 'left', '#e8efe9'); else if (o.how) text(o.how, x + 12, y + 49, 11, 'left', '#e8efe9', 400);
+    if (line && o.how) text(o.how, x + 12, y + 65, 10.5, 'left', '#b9c4bc', 400);
+    if (!t) return;
+    // a needle: up is straight ahead
+    { const cx = x + w - 26, cy = y + 28, a = rel * DEG, s = Math.sin(a), c = Math.cos(a), n = new Path2D(); n.arc(cx, cy, 17, 0, 7); ink(n, '#56635b', 1);
+      const k = new Path2D(); k.moveTo(cx + s * 15, cy - c * 15); k.lineTo(cx - s * 7 + c * 6, cy + c * 7 + s * 6); k.lineTo(cx - s * 2, cy + c * 2); k.lineTo(cx - s * 7 - c * 6, cy + c * 7 - s * 6); k.closePath(); ctx.fillStyle = C.lamp; ctx.fill(k); }
+    // and out in the world: a mark on it, or an arrow at the rim of the picture pointing to it
+    const d = unit([t.x - cam.x, t.y - cam.y, DECK.z + 14 - cam.z]), q = toward(d), name = (t.name || '').toUpperCase() + ' · ' + dec(miles, 1) + ' MI', m = 80;
+    if (q && q[0] > m && q[0] < view.w - m && q[1] > view.top + 96 && q[1] < view.h - 110) {
+      if (miles < 1.5) return;                          // close in, the ship itself is plain to see
+      const b = new Path2D(), r = 17; for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { b.moveTo(q[0] + sx * r, q[1] + sy * (r - 8)); b.lineTo(q[0] + sx * r, q[1] + sy * r); b.lineTo(q[0] + sx * (r - 8), q[1] + sy * r); }
+      ink(b, C.lamp, 2); text(name, q[0], q[1] - r - 10, 11, 'center', C.lamp);
+    } else {
+      let rx = dot(d, cam.r), uy = dot(d, cam.u); const l = Math.hypot(rx, uy); if (l < 0.02) { rx = 1; uy = 0; } else { rx /= l; uy /= l; }
+      const cx = view.w / 2, cy = view.top + (view.h - view.top) * 0.46, ax = clamp(cx + rx * view.w * 0.40, 70, view.w - 70), ay = clamp(cy - uy * (view.h - view.top) * 0.34, view.top + 110, view.h - 120), k = new Path2D();
+      k.moveTo(ax + rx * 20, ay - uy * 20); k.lineTo(ax - rx * 9 - uy * 13, ay + uy * 9 - rx * 13); k.lineTo(ax - rx * 2, ay + uy * 2); k.lineTo(ax - rx * 9 + uy * 13, ay + uy * 9 + rx * 13); k.closePath();
+      ctx.fillStyle = 'rgba(14,16,14,.6)'; ctx.beginPath(); ctx.arc(ax, ay, 27, 0, 7); ctx.fill(); ctx.fillStyle = C.lamp; ctx.fill(k);
+      ctx.font = `700 11px ${FONT_M}`; const tw = ctx.measureText(name).width + 12, tx = clamp(ax, tw / 2 + 6, view.w - tw / 2 - 6); ctx.fillStyle = 'rgba(14,16,14,.7)'; ctx.fillRect(tx - tw / 2, ay + 31, tw, 16); text(name, tx, ay + 40, 11, 'center', C.lamp);
+    }
+  }
+
   // One line of plain advice, only when there is something to do about it.
   function drawPrompt(p, a, y, now) {
     if (ui.land) { const s = 'APONTAJE AUTOMÁTICO: ' + ({ home: 'VUELTA AL BARCO', final: 'EN LA SENDA', around: 'OTRA VUELTA', taxi: 'RODANDO A LA CATAPULTA' }[state.ap.phase] || 'EN MARCHA') + ' · CUALQUIER MANDO LO QUITA', size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', '#7dffa8'); }
@@ -373,6 +413,7 @@
     if (inside) drawSwitches(p); else spots = [];
     if (p.state !== 'dead' && ui.mode !== 'title') drawHud(p, now);
     else if (p.state !== 'dead' && view.w > 900) drawHud(p, now);
+    if (ui.mode === 'play' && p.state !== 'dead' && view.w >= 620) drawObjective(p);
     if (ui.mode === 'play' && p.state !== 'dead') drawTips();
     if ((view.tall || view.h < 460 || ui.outside) && ui.mode === 'play' && p.state !== 'dead') { const r = view.tall ? 34 : 30, x = view.w - r - 10, y = view.top + r + 6; ctx.fillStyle = 'rgba(6,12,9,.62)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); drawScope(ctx, p, x, y, r, false); }
     // sight narrows and greys as blood leaves the head
@@ -385,19 +426,19 @@
   // ----- effects that live for a while -----
   // ----- the voices of the ship -----
   const radioQ = [];
-  const radio = (who, text, bad, wait) => radioQ.push({ who, text, bad: !!bad, at: performance.now() + (wait || 0) * 1000 });
+  const radio = (who, text, clip, bad, wait) => radioQ.push({ who, text, clip, bad: !!bad, at: performance.now() + (wait || 0) * 1000 });
   function chatter(e) {
     const rival = state.mode === 'play' && state.enemy && !state.enemy.sunk;
-    if (e.type === 'ready') { if (state.mode === 'free' && fx.lostFree) { fx.lostFree = false; if (meta.free !== 'cat') { freeStart(); return; } } radio('cat', ME + ', en tensión. Motor al tope y saluda.', false, 0.4); }
-    else if (e.type === 'salute') { fx.salT = state.t; radio('cat', 'Saludo recibido.'); }
-    else if (e.type === 'airborne') radio('boss', ME + ', en el aire.' + (rival ? ' Buena caza.' : ''), false, 1.2);
-    else if (e.type === 'trap') radio('boss', ME + ' a bordo. Cable ' + e.wire + '.', false, 2.4);
-    else if (e.type === 'bolter') radio('lso', 'Bolter, bolter. Motor a fondo.', true);
-    else if (e.type === 'lowfuel') radio('ctl', ME + ', combustible justo. Vuelve a casa.', true);
-    else if (e.type === 'raid') radio('boss', 'Bombarderos rumbo al barco.', true);
-    else if (e.type === 'sunk') radio('boss', 'Blanco hundido. Buen trabajo. Vuelve a cubierta.', false, 1.5);
-    else if (e.type === 'parked') radio('cat', 'En la catapulta. Te rearmamos.', false, 0.6);
-    else if (e.type === 'lost') { radioQ.length = 0; if (state.mode === 'free') fx.lostFree = true; }
+    if (e.type === 'ready') { if (state.mode === 'free' && fx.lostFree) { fx.lostFree = false; if (meta.free !== 'cat') { freeStart(); return; } } radio('cat', ME + ', en tensión. Motor al tope y saluda.', 'cat-ready', false, 0.4); }
+    else if (e.type === 'salute') { fx.salT = state.t; radio('cat', 'Saludo recibido.', 'cat-salute'); }
+    else if (e.type === 'airborne') radio('boss', ME + ', en el aire.' + (rival ? ' Buena caza.' : ''), rival ? 'boss-hunt' : 'boss-air', false, 1.2);
+    else if (e.type === 'trap') radio('boss', ME + ' a bordo. Cable ' + e.wire + '.', 'boss-trap' + e.wire, false, 2.4);
+    else if (e.type === 'bolter') radio('lso', 'Bolter, bolter. Motor a fondo.', 'lso-bolter', true);
+    else if (e.type === 'lowfuel') radio('ctl', ME + ', combustible justo. Vuelve a casa.', 'ctl-fuel', true);
+    else if (e.type === 'raid') radio('boss', 'Bombarderos rumbo al barco.', 'boss-raid', true);
+    else if (e.type === 'sunk') radio('boss', 'Blanco hundido. Buen trabajo. Vuelve a cubierta.', 'boss-sunk', false, 1.5);
+    else if (e.type === 'parked') radio('cat', 'En la catapulta. Te rearmamos.', 'cat-parked', false, 0.6);
+    else if (e.type === 'lost') { radioQ.length = 0; Snd.hush(); if (state.mode === 'free') fx.lostFree = true; }
   }
   // The catapult officer's pose: winding up while the engines run, then salute, deck and point, in step with the simulation's own wait.
   function shooterPose(p) {
@@ -418,8 +459,8 @@
     fx.toasts = fx.toasts.filter(t => t.life > 0); if (fx.call) fx.call.life -= dt;
     // the radio: one voice at a time, and nothing that has gone stale
     const nowT = performance.now(); while (radioQ.length && nowT - radioQ[0].at > 7000) radioQ.shift();
-    if ((!fx.call || fx.call.life <= 0) && radioQ.length && nowT >= radioQ[0].at) { const r = radioQ.shift(); fx.call = { who: r.who, text: r.text, bad: r.bad, life: 1.3 + r.text.length * 0.05 }; Snd.say(r.text, CAST[r.who]); }
-    if (state.lso.on && !fx.lsoOn && ui.mode === 'play') radio('ctl', ME + ', a una milla. Canta la bola.'); fx.lsoOn = state.lso.on;
+    if ((!fx.call || fx.call.life <= 0) && radioQ.length && nowT >= radioQ[0].at) { const r = radioQ.shift(); fx.call = { who: r.who, text: r.text, bad: r.bad, life: 1.3 + r.text.length * 0.05 }; const d = Snd.say(r.text, CAST[r.who], r.clip); if (d) fx.call.life = d + 0.35; }
+    if (state.lso.on && !fx.lsoOn && ui.mode === 'play') radio('ctl', ME + ', a una milla. Canta la bola.', 'ctl-ball'); fx.lsoOn = state.lso.on;
     const p = state.plane; fx.gmax = p.state === 'fly' ? Math.max(fx.gmax, p.nz) : 1;
     // a short blackout hides the moves the game makes for you: to a new plane after a loss, to the catapult when towed
     const dark = p.state === 'dead' ? p.t < 2.2 : fx.tow > 0; fx.tow = Math.max(0, (fx.tow || 0) - dt);
@@ -477,7 +518,7 @@
       else if (e.type === 'raid') { banner('Bombardero rival rumbo a tu barco', true); Snd.warn(); }
       else if (e.type === 'ownhit') { banner('Han alcanzado al Valdehierro · casco ' + Math.max(0, e.hp) + ' de 6', true); Snd.boom(); }
       else if (e.type === 'wave') { banner('Oleada ' + e.wave + ': localizado el portaaviones ' + e.name + ', a ' + dec(shipFar(p, state.enemy) / NM, 0) + ' millas', false, true); Snd.ding(); }
-      else if (e.type === 'lso') { fx.call = { who: 'lso', text: LSO[e.word], bad: ['fuera', 'motor', 'gancho'].includes(e.word), life: 1.9 }; Snd.say(LSO[e.word], CAST.lso); }
+      else if (e.type === 'lso') { fx.call = { who: 'lso', text: LSO[e.word], bad: ['fuera', 'motor', 'gancho'].includes(e.word), life: 1.9 }; const d = Snd.say(LSO[e.word], CAST.lso, 'lso-' + e.word); if (d) fx.call.life = Math.max(1.2, d + 0.3); }
       else if (e.type === 'touch') { fx.shake = Math.max(fx.shake, clamp(e.sink / 5, 0.3, 1)); Snd.touch(clamp(e.sink / 7, 0, 1)); }
       else if (e.type === 'waveoff') note(1, 'F');
       else if (e.type === 'again') { fx.gmax = 1; fx.call = null; banner('Otra pasada: en la senda, con todo fuera'); }

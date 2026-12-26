@@ -45,6 +45,7 @@
     boss: { tag: 'TORRE «JEFE»', pitch: 0.6, rate: 1.15 }, ctl: { tag: 'CONTROL', pitch: 1.1, rate: 1.2 }
   };
   const ME = 'Tres-cero-uno', SEAS = [0.05, 0.3, 0.7];
+  const CLIPS = ['lso-balon', 'lso-motor', 'lso-alto', 'lso-izquierda', 'lso-derecha', 'lso-lento', 'lso-rapido', 'lso-gancho', 'lso-fuera', 'lso-bolter', 'cat-ready', 'cat-salute', 'cat-parked', 'boss-air', 'boss-hunt', 'boss-trap1', 'boss-trap2', 'boss-trap3', 'boss-trap4', 'boss-raid', 'boss-sunk', 'ctl-ball', 'ctl-fuel'];
   const FLAPS = ['ARRIBA', 'MEDIO', 'TODO'], ASSIST = ['MANUAL', 'GAS AUTO', 'SENDA'], ARMS = ['CAÑÓN', 'COHETES', 'BOMBAS'];
   const fmt = n => Math.round(n).toLocaleString('es-ES'), dec = (n, d) => n.toFixed(d).replace('.', ',');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -78,6 +79,7 @@
         if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); }
         if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
         if (!this.loop) this.build();
+        this.loadClips();
       } catch (e) { this.ctx = null; }
     },
     build() {
@@ -125,8 +127,37 @@
       } catch (e) { /* sound is optional */ }
     },
     // The signal officer speaks if the computer has a Spanish voice of its own; no text ever leaves the browser.
-    say(text, who) {
-      if (!this.ready() || !window.speechSynthesis) return;
+    // The ship's voices are recordings, one file a line. Until they have arrived, or where a browser will not hand them over, the computer's own voice reads instead.
+    clips: {}, asked: false, speaking: null,
+    loadClips() {
+      if (this.asked || !this.ctx) return;
+      this.asked = true;
+      for (const id of CLIPS) {
+        const url = 'voz/' + id + '.m4a';
+        fetch(url).then(r => { if (!r.ok) throw new Error('missing'); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => this.ctx.decodeAudioData(b, ok, no))).then(buf => { this.clips[id] = { buf }; })
+          .catch(() => { try { const el = new Audio(url); el.preload = 'auto'; el.addEventListener('canplaythrough', () => { if (!this.clips[id]) this.clips[id] = { el }; }, { once: true }); el.load(); } catch (e) { /* no recording: the computer's voice will do */ } });
+      }
+    },
+    hush() { const s = this.speaking; this.speaking = null; if (!s) return; try { if (s.stop) s.stop(); else s.pause(); } catch (e) { /* already silent */ } },
+    // A recorded line as a radio gives it: narrow, a little rough, after the click of the key. Returns its length in seconds, or 0 with no recording.
+    radio(id) {
+      const c = this.clips[id];
+      if (!c || !this.ready()) return 0;
+      this.hush();
+      try {
+        if (!c.buf) { c.el.currentTime = 0; c.el.volume = 0.9; const r = c.el.play(); if (r && r.catch) r.catch(() => {}); this.speaking = c.el; return (c.el.duration || 2.5) + 0.1; }
+        const a = this.ctx, s = a.createBufferSource(), hp = a.createBiquadFilter(), lp = a.createBiquadFilter(), sh = a.createWaveShaper(), g = a.createGain(), curve = new Float32Array(257);
+        for (let i = 0; i < 257; i++) curve[i] = Math.tanh(2.2 * (i / 128 - 1));
+        s.buffer = c.buf; s.playbackRate.value = 1.06; hp.type = 'highpass'; hp.frequency.value = 380; lp.type = 'lowpass'; lp.frequency.value = 3100; lp.Q.value = 0.8; sh.curve = curve; g.gain.value = 0.85;
+        s.connect(hp); hp.connect(lp); lp.connect(sh); sh.connect(g); g.connect(a.destination); s.start(a.currentTime + 0.06); this.speaking = s;
+        this.noise(0.06, 0.07, 2600);
+        return c.buf.duration / 1.06 + 0.16;
+      } catch (e) { return 0; }
+    },
+    say(text, who, clip) {
+      const d = clip ? this.radio(clip) : 0;
+      if (d) return d;
+      if (!this.ready() || !window.speechSynthesis) return 0;
       try {
         if (!this.voice) this.voice = speechSynthesis.getVoices().find(v => /^es/i.test(v.lang) && v.localService) || null;
         if (!this.voice) return;
@@ -134,6 +165,7 @@
         u.voice = this.voice; u.lang = this.voice.lang; u.rate = (who && who.rate) || 1.35; u.pitch = (who && who.pitch) || 0.85; u.volume = 1;
         speechSynthesis.cancel(); speechSynthesis.speak(u);
       } catch (e) { /* a nicety */ }
+      return 0;
     },
     shot() { const t = performance.now(); if (t - this.lastShot < 45) return; this.lastShot = t; this.noise(0.05, 0.16, 1500); },
     rocket() { this.noise(0.7, 0.26, 2400); }, bomb() { this.noise(0.08, 0.3, 300); }, boom() { this.noise(0.9, 0.5, 900); this.tone(70, 0.6, 'sawtooth', 0.1, 0, 30); }, flak() { this.noise(0.25, 0.22, 700); },
