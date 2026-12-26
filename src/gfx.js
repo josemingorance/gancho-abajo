@@ -249,6 +249,28 @@ void main() {
       for (let i = 1; i < rings.length; i++) { const A = rings[i - 1], B = rings[i], n = A.length; for (let j = 0; j < (close === false ? n - 1 : n); j++) { const k = (j + 1) % n; this.quad(A[j], A[k], B[k], B[j], typeof col === 'function' ? col(i, j) : col); } }
     }
     fan(ring, col) { for (let i = 2; i < ring.length; i++) this.tri(ring[0], ring[i - 1], ring[i], col); }
+    // A skin over rings of equal length with rounded shading: every corner takes the slope of the surface around it.
+    skin(rings, col) {
+      const R = this.map ? rings.map(r => r.map(this.map)) : rings, n = R[0].length, last = R.length - 1, N = R.map(() => []);
+      const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+      for (let i = 0; i <= last; i++) for (let j = 0; j < n; j++) {
+        let round = sub(R[i][(j + 1) % n], R[i][(j + n - 1) % n]); const along = sub(R[Math.min(i + 1, last)][j], R[Math.max(i - 1, 0)][j]);
+        if (Math.hypot(round[0], round[1], round[2]) < 1e-7) round = sub(R[i][(j + 2) % n], R[i][(j + n - 2) % n]);
+        const c = cross(round, along), l = Math.hypot(c[0], c[1], c[2]); N[i][j] = l > 1e-12 ? [c[0] / l, c[1] / l, c[2] / l] : [0, 0, 1];
+      }
+      for (let i = 1; i <= last; i++) for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n, c = typeof col === 'function' ? col(i, j) : col;
+        for (const [a, b] of [[i - 1, j], [i - 1, k], [i, k], [i - 1, j], [i, k], [i, j]]) { const p = R[a][b], q = N[a][b]; this.v.push(p[0], p[1], p[2], q[0], q[1], q[2], c[0], c[1], c[2], -1, -1); }
+      }
+    }
+    // A flat lid on a ring, from its middle.
+    cap(ring, col) { const n = ring.length, mid = [0, 1, 2].map(k => ring.reduce((s, p) => s + p[k], 0) / n); for (let i = 0; i < n; i++) this.tri(mid, ring[i], ring[(i + 1) % n], col); }
+    // A round rod between two points, closed at both ends.
+    rod(a, b, r, col, sides, r2) {
+      const f = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]), s = unit(cross(f, Math.abs(f[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1])), t = cross(f, s), n = sides || 8;
+      const ring = (p, q) => { const o = []; for (let i = 0; i < n; i++) { const w = i / n * 6.2832, c = Math.cos(w) * q, d = Math.sin(w) * q; o.push([p[0] + s[0] * c + t[0] * d, p[1] + s[1] * c + t[1] * d, p[2] + s[2] * c + t[2] * d]); } return o; };
+      const A = ring(a, r), B = ring(b, r2 === undefined ? r : r2); this.skin([A, B], col); this.cap(A, col); this.cap(B, col);
+    }
     done() { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(this.v), gl.STATIC_DRAW); return { b, n: this.v.length / 11 }; }
   }
   // An oval ring round the long axis of an aircraft: x, half width, top, bottom, and how square its corners are.
@@ -263,45 +285,94 @@ void main() {
   }
 
   // ----- aircraft, in body axes: forward, right, up from the centre of gravity -----
+  // Every surface is a closed skin, so that no view shows a hole: the wings and tail have thickness and round leading edges,
+  // the intakes and nozzles have insides, and whatever meets the fuselage is sunk into it.
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const circle = (x, cy, cz, r, n) => oval(x, r, cz + r, cz - r, cy, 1, n || 12);
+  // An aerofoil section as a closed ring: over the top from the leading edge to the trailing edge, then back underneath.
+  // t is its greatest thickness, n the way "up" points for it, and from..to the part of the chord wanted (a flap is the last fifth).
+  const FOIL = [0, 0.02, 0.07, 0.18, 0.35, 0.55, 0.78, 1];
+  function foil(le, te, t, n, from, to) {
+    const f0 = from || 0, f1 = to === undefined ? 1 : to, cs = FOIL.map(c => f0 + (f1 - f0) * c), out = [];
+    const at = (c, s) => { const h = 5 * t * s * Math.max(0, 0.2969 * Math.sqrt(c) - 0.126 * c - 0.3516 * c * c + 0.2843 * c * c * c - 0.1036 * c * c * c * c); return [le[0] + (te[0] - le[0]) * c + n[0] * h, le[1] + (te[1] - le[1]) * c + n[1] * h, le[2] + (te[2] - le[2]) * c + n[2] * h]; };
+    for (const c of cs) out.push(at(c, 1)); for (let i = cs.length - 1; i >= 0; i--) out.push(at(cs[i], -1));
+    return out;
+  }
+  // The wing in plan: where its edges are at the root, inside the fuselage, and at the tip. Everything behind the hinge line moves.
+  const WING = { y0: 0.9, y1: 5.7, le: [1.95, -0.5], te: [-2.76, -2.17], z: [0.165, 0.08], t: [0.22, 0.075] }, HINGE_X = -1.85, FOLD_Y = 3.5;
+  const wingAt = y => { const k = (y - WING.y0) / (WING.y1 - WING.y0); return { le: lerp(WING.le[0], WING.le[1], k), te: lerp(WING.te[0], WING.te[1], k), z: lerp(WING.z[0], WING.z[1], k), t: lerp(WING.t[0], WING.t[1], k) }; };
+  const hingeAt = y => { const w = wingAt(y); return (w.le - HINGE_X) / (w.le - w.te); };
+  const wingFoil = (y, s, from, to, H) => { const w = wingAt(y), o = H || [0, 0, 0]; return foil([w.le - o[0], y * s, w.z - o[2]], [w.te - o[0], y * s, w.z - o[2]], w.t, [0, 0, 1], from, to); };
+  // parked with the wings folded: the outer panel stands up about the fold line
+  const folded = s => q => { const z0 = wingAt(FOLD_Y).z, d = Math.abs(q[1]) - FOLD_Y, h = q[2] - z0, A = 1.66; return [q[0], s * (FOLD_Y + d * Math.cos(A) - h * Math.sin(A)), z0 + d * Math.sin(A) + h * Math.cos(A)]; };
+  const TAIL = { y0: 1.0, y1: 3.4, le: [-4.35, -6.4], te: [-6.65, -7.5], z: [-0.05, -0.10], t: [0.11, 0.04] };
+  const HINGE = { stab: [-5.9, 0, -0.07], flap: [HINGE_X, 0, wingAt(2.35).z], ail: [HINGE_X, 0, wingAt(4.6).z], hook: [-5.6, 0, -0.74], brake: [-2.7, 0, 0.585], nose: [5.0, 0, -0.8], main: [-0.35, 0, -0.75] };
+  const PAINT = [0.58, 0.62, 0.65], SHADE = [0.50, 0.54, 0.575], RADOME = [0.43, 0.46, 0.48], GLARE = [0.17, 0.19, 0.20], STRUT = [0.78, 0.79, 0.78], HOT = [0.20, 0.185, 0.17], SOOT = [0.035, 0.035, 0.04];
+  // The parts of the jet that move, each built round its hinge.
+  const PARTS = {
+    stab: (m, s) => { const H = HINGE.stab, at = k => foil([lerp(TAIL.le[0], TAIL.le[1], k) - H[0], lerp(TAIL.y0, TAIL.y1, k) * s, lerp(TAIL.z[0], TAIL.z[1], k) - H[2]], [lerp(TAIL.te[0], TAIL.te[1], k) - H[0], lerp(TAIL.y0, TAIL.y1, k) * s, lerp(TAIL.z[0], TAIL.z[1], k) - H[2]], lerp(TAIL.t[0], TAIL.t[1], k), [0, 0, 1]); m.skin([at(0), at(0.5), at(1)], PAINT); m.cap(at(1), PAINT); m.cap(at(0), SHADE); },
+    flap: (m, s) => { const H = HINGE.flap, at = y => wingFoil(y, s, hingeAt(y), 1, H); m.skin([at(1.22), at(3.46)], SHADE); m.cap(at(1.22), SHADE); m.cap(at(3.46), SHADE); },
+    ail: (m, s) => { const H = HINGE.ail, at = y => wingFoil(y, s, hingeAt(y), 1, H); m.skin([at(3.54), at(5.66)], SHADE); m.cap(at(3.54), SHADE); m.cap(at(5.66), SHADE); },
+    hook: m => { m.rod([0, 0, 0], [-2.08, 0, 0], 0.045, [0.15, 0.15, 0.16], 8); m.rod([-2.08, 0, 0.02], [-2.27, 0, -0.07], 0.075, [0.86, 0.86, 0.83], 8, 0.05); },
+    brake: m => { const q = (x, y, z) => [x, y, z]; m.quad(q(0, -0.42, 0), q(0, 0.42, 0), q(-1.6, 0.34, 0), q(-1.6, -0.34, 0), SHADE); m.quad(q(0, -0.42, -0.03), q(0, 0.42, -0.03), q(-1.6, 0.34, -0.03), q(-1.6, -0.34, -0.03), [0.62, 0.20, 0.16]); },
+    nose: m => { m.rod([0, 0, 0.05], [0, 0, -0.9], 0.065, STRUT); m.rod([-0.42, 0, -0.02], [0, 0, -0.62], 0.035, STRUT); m.rod([0, -0.24, -0.92], [0, 0.24, -0.92], 0.04, STRUT); wheel(m, 0, -0.17, -0.92, 0.29, 0.085); wheel(m, 0, 0.17, -0.92, 0.29, 0.085); m.box(-0.03, 0.03, -0.1, 0.1, -0.5, -0.32, [0.9, 0.9, 0.85]); },
+    main: (m, s) => { m.rod([0.15, s * 0.95, 0.05], [-0.15, s * 1.42, -0.85], 0.075, STRUT); m.rod([-0.15, s * 1.42, -0.85], [-0.55, s * 1.0, 0], 0.045, STRUT); m.rod([-0.15, s * 1.40, -0.80], [-0.15, s * 1.70, -0.80], 0.05, STRUT); wheel(m, -0.15, s * 1.55, -0.80, 0.37, 0.13); }
+  };
   function fighter(m, paint, opt) {
-    const o = opt || {}, dark = paint.map(v => v * 0.72), light = paint.map(v => Math.min(1, v * 1.1)), glass = [0.10, 0.13, 0.15], hot = [0.16, 0.15, 0.14];
-    m.loft([oval(9.3, 0.05, -0.30, -0.40), oval(8.5, 0.27, -0.08, -0.62), oval(7.2, 0.46, 0.18, -0.80), oval(5.6, 0.56, 0.40, -0.92), oval(3.6, 0.66, 0.50, -0.96), oval(1.8, 1.10, 0.54, -0.98, 0, 0.7), oval(-1.5, 1.34, 0.52, -0.94, 0, 0.6), oval(-4.2, 1.26, 0.44, -0.80, 0, 0.6), oval(-6.0, 1.16, 0.30, -0.64, 0, 0.65)], (i, j) => i < 2 ? dark : j > 5 ? light : paint);
-    m.loft([oval(6.7, 0.10, 0.34, 0.20, 0, 1, 8), oval(6.0, 0.34, 0.84, 0.20, 0, 1, 8), oval(5.0, 0.42, 1.16, 0.25, 0, 1, 8), oval(4.0, 0.42, 1.12, 0.28, 0, 1, 8), oval(3.0, 0.34, 0.86, 0.32, 0, 1, 8), oval(1.9, 0.14, 0.60, 0.42, 0, 1, 8)], (i) => i > 4 ? paint : glass);
+    const o = opt || {}, tint = c => c.map((v, i) => v * paint[i] / PAINT[i]), P = tint(PAINT), S = tint(SHADE), glass = [0.07, 0.10, 0.13];
+    const base = m.map, use = f => { m.map = f ? (base ? q => base(f(q)) : f) : base; };      // a parked plane is already being put in its place: whatever is posed here is posed first
+    // fuselage: nose cone, forebody, the wide shoulders over the intakes, and the flat tail between the engines
+    const body = [[9.32, 0.025, -0.335, -0.375, 1], [9.0, 0.13, -0.17, -0.50, 1], [8.4, 0.27, -0.03, -0.66, 1], [7.5, 0.41, 0.12, -0.80, 0.95], [6.5, 0.51, 0.27, -0.90, 0.9], [5.4, 0.60, 0.40, -0.96, 0.9], [4.2, 0.68, 0.50, -1.00, 0.85], [3.0, 0.79, 0.56, -1.00, 0.8], [1.8, 0.97, 0.58, -1.00, 0.7], [0.5, 1.16, 0.58, -0.98, 0.62], [-1.0, 1.30, 0.56, -0.96, 0.58], [-2.5, 1.34, 0.52, -0.92, 0.58], [-4.0, 1.28, 0.46, -0.84, 0.6], [-5.2, 1.19, 0.38, -0.74, 0.62], [-6.0, 1.10, 0.30, -0.64, 0.65]].map(([x, hw, top, bot, sq]) => oval(x, hw, top, bot, 0, sq, 20));
+    m.skin(body, (i, j) => i <= 2 ? tint(RADOME) : i <= 5 && j >= 3 && j <= 6 ? GLARE : j >= 12 && j <= 17 ? S : P);       // the dark panel ahead of the windscreen stops the glare
+    m.cap(body[body.length - 1], tint(HOT)); m.cap(body[0], tint(RADOME));
+    // canopy: a bubble sunk well into the fuselage, with its bow frame
+    if (!o.open) {
+      const bub = [[6.78, 0.05, 0.25, 0.05], [6.35, 0.29, 0.62, 0.0], [5.65, 0.40, 0.98, 0.05], [4.85, 0.43, 1.14, 0.12], [4.0, 0.42, 1.12, 0.18], [3.2, 0.37, 0.93, 0.22], [2.5, 0.25, 0.72, 0.26], [1.9, 0.07, 0.60, 0.34]].map(([x, hw, top, bot]) => oval(x, hw, top, bot, 0, 1, 14));
+      m.skin(bub, (i, j) => i >= 6 ? P : glass); m.cap(bub[0], glass);
+      m.skin([oval(5.74, 0.415, 0.985, 0.05, 0, 1, 14), oval(5.60, 0.425, 1.025, 0.05, 0, 1, 14), oval(5.46, 0.43, 1.045, 0.05, 0, 1, 14)], S);
+    }
     for (const s of [-1, 1]) {
       const P3 = (x, y, z) => [x, y * s, z];
-      m.box(1.2, 2.3, s * 0.75 - 0.5, s * 0.75 + 0.5, -0.72, 0.12, [0.10, 0.10, 0.10], paint);                          // intakes
-      m.loft([oval(-5.8, 0.50, 0.26, -0.62, s * 0.56, 1), oval(-7.2, 0.40, 0.18, -0.52, s * 0.56, 1)], hot);
-      m.fan(oval(-7.0, 0.38, 0.16, -0.50, s * 0.56, 1), [0.05, 0.05, 0.05]);
-      m.tri(P3(6.0, 0.52, 0.22), P3(1.6, 1.95, 0.16), P3(1.2, 1.1, 0.16), light);                                         // leading-edge extension
-      const tipIn = o.fold ? 3.5 : 5.7;
-      const we = y => 1.7 - (y - 1.3) * 0.5, te = y => -2.7 + (y - 1.3) * 0.12 + (o.live ? FLAP_CHORD : 0);
-      m.quad(P3(we(1.2), 1.2, 0.16), P3(we(tipIn), tipIn, 0.08), P3(te(tipIn), tipIn, 0.08), P3(te(1.2), 1.2, 0.14), paint);
-      if (o.fold) m.quad(P3(we(3.5), 3.5, 0.08), P3(we(5.7), 3.35, 2.25), P3(te(5.7), 3.35, 2.25), P3(te(3.5), 3.5, 0.08), light);
-      else m.bar(P3(0.6, 5.72, 0.05), P3(-2.6, 5.72, 0.05), 0.09, light);
-      if (!o.live) m.quad(P3(-4.4, 1.2, -0.05), P3(-6.4, 3.4, -0.1), P3(-7.5, 3.4, -0.1), P3(-6.6, 1.1, -0.05), light);       // stabilators
-      m.quad(P3(-2.4, 0.95, 0.42), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-5.9, 0.95, 0.34), paint);                 // canted fins
-      m.quad(P3(-4.75, 1.80, 2.65), P3(-4.9, 1.95, 3.05), P3(-6.1, 1.95, 3.05), P3(-6.07, 1.80, 2.65), o.badge || dark);
-      if (o.stores) { m.bar(P3(1.6, 3.3, -0.55), P3(-1.4, 3.3, -0.55), 0.2, light); m.bar(P3(0.4, 3.3, -0.4), P3(-0.8, 3.3, 0.05), 0.07, dark); m.bar(P3(1.3, 2.2, -0.62), P3(-1.1, 2.2, -0.62), 0.17, [0.30, 0.34, 0.26]); m.bar(P3(0.4, 2.2, -0.45), P3(-0.6, 2.2, 0.05), 0.07, dark); }
+      // intake: a duct with a lip and a dark throat, running back into the shoulder
+      const duct = (x, k) => oval(x, 0.33 * k, -0.02 - 0.40 * (1 - k), -0.82 + 0.40 * (1 - k), s * 0.99, 0.42, 14);
+      m.skin([duct(2.62, 1), duct(1.6, 1.04), duct(0.3, 1.02), duct(-1.2, 0.9)], P); m.skin([duct(2.62, 1), duct(2.60, 0.86)], S); m.skin([duct(2.60, 0.86), duct(2.1, 0.80)], SOOT); m.cap(duct(2.1, 0.80), SOOT);
+      // leading-edge extension: a sharp blade from the cockpit side to the wing
+      { const A = P3(6.25, 0.50, 0.23), B = P3(1.55, 1.98, 0.16), top = P3(1.2, 0.80, 0.30), bot = P3(1.2, 0.80, 0.05), mid = P3(3.6, 0.72, 0.36), low = P3(3.6, 0.72, 0.14); m.tri(A, B, mid, P); m.tri(mid, B, top, P); m.tri(A, B, low, S); m.tri(low, B, bot, S); }
+      // wing: the fixed part ahead of the hinge line, in two panels so that the outer one can fold
+      const fixed = y => wingFoil(y, s, 0, hingeAt(y));
+      m.skin([fixed(WING.y0), fixed(2.2), fixed(FOLD_Y)], P);
+      if (o.fold) use(folded(s));
+      m.skin([fixed(FOLD_Y), fixed(4.6), fixed(WING.y1)], P); m.cap(fixed(WING.y1), S);
+      // the rail at the tip and the missile on it
+      m.box(-2.3, 0.75, s * 5.74 - 0.045, s * 5.74 + 0.045, 0.03, 0.12, S);
+      m.rod(P3(0.95, 5.74, 0.0), P3(-1.95, 5.74, 0.0), 0.065, [0.86, 0.87, 0.86], 8); m.rod(P3(0.95, 5.74, 0.0), P3(1.25, 5.74, 0.0), 0.065, [0.30, 0.31, 0.32], 8, 0.02);
+      if (o.live) m.box(0.62, 0.74, s * 5.74 - 0.05, s * 5.74 + 0.05, 0.115, 0.165, s < 0 ? [2.95, 2.12, 2.10] : [2.12, 2.92, 2.35]);       // red to port, green to starboard
+      for (const a of [0.78, 2.36]) m.quad(P3(-1.55, 5.74, 0), P3(-1.95, 5.74, 0), P3(-1.95, 5.74 + 0.26 * Math.cos(a), 0.26 * Math.sin(a)), P3(-1.72, 5.74 + 0.26 * Math.cos(a), 0.26 * Math.sin(a)), [0.86, 0.87, 0.86]);
+      if (!o.live) { const H = HINGE.ail; use(o.fold ? q => folded(s)([q[0] + H[0], q[1], q[2] + H[2]]) : q => [q[0] + H[0], q[1], q[2] + H[2]]); PARTS.ail(m, s); }
+      use(null);
+      if (!o.live) { for (const k of ['flap', 'stab']) { const H = HINGE[k]; use(q => [q[0] + H[0], q[1], q[2] + H[2]]); PARTS[k](m, s); } use(null); }
+      // fin: canted outwards, thick at the root and sunk into the shoulder, with the squadron colour at its tip
+      { const n = [0, -0.936 * s, 0.353], at = k => foil([lerp(-2.55, -4.9, k), s * lerp(0.86, 1.95, k), lerp(0.16, 3.05, k)], [lerp(-5.95, -6.1, k), s * lerp(0.86, 1.95, k), lerp(0.12, 3.05, k)], lerp(0.15, 0.05, k), n);
+        m.skin([at(0), at(0.45), at(0.86), at(1)], i => i === 3 ? (o.badge || S) : P); m.cap(at(1), o.badge || S); }
+      // engine: the fairing, the nozzle petals and a throat with a bottom
+      const noz = (x, r) => circle(x, s * 0.56, -0.17, r, 14);
+      m.skin([noz(-5.0, 0.50), noz(-6.0, 0.50), noz(-6.25, 0.485)], S); m.skin([noz(-6.25, 0.485), noz(-6.8, 0.44), noz(-7.2, 0.395)], HOT); m.skin([noz(-7.2, 0.395), noz(-7.18, 0.35), noz(-6.5, 0.30)], SOOT); m.cap(noz(-6.5, 0.30), [0.02, 0.02, 0.02]);
+      if (o.stores) {
+        // a rocket pod outboard and a bomb inboard, each on its pylon
+        for (const [y, r, col, len] of [[3.3, 0.20, [0.80, 0.81, 0.80], 2.5], [2.2, 0.17, [0.30, 0.34, 0.26], 2.1]]) {
+          const z = wingAt(y).z - 0.42 - r, x0 = 0.9, ring = (x, k) => circle(x, s * y, z, r * k, 10);
+          m.skin([foil([0.75, s * y, wingAt(y).z - 0.02], [-0.95, s * y, wingAt(y).z - 0.02], 0.09, [0, 1, 0]), foil([0.55, s * y, z + r * 0.8], [-0.85, s * y, z + r * 0.8], 0.09, [0, 1, 0])], S);
+          m.skin([ring(x0 + 0.02, 0.05), ring(x0 - 0.18, 0.62), ring(x0 - 0.45, 1), ring(x0 - len + 0.4, 1), ring(x0 - len, 0.6)], col); m.cap(ring(x0 - len, 0.6), SOOT); m.cap(ring(x0 + 0.02, 0.05), col);
+          if (r < 0.19) for (const a of [0.785, 2.356, 3.927, 5.498]) m.quad([x0 - len + 0.5, s * y, z], [x0 - len, s * y, z], [x0 - len, s * y + 0.3 * Math.cos(a), z + 0.3 * Math.sin(a)], [x0 - len + 0.28, s * y + 0.3 * Math.cos(a), z + 0.3 * Math.sin(a)], col);
+        }
+      }
     }
     if (o.gear) gearLegs(m);
   }
-  // The parts of our own jet that move, each built round its hinge: where the hinge is, and the shape from there.
-  const FLAP_CHORD = 0.8, wingZ = y => 0.16 - (y - 1.2) * 0.0178, wingTE = y => -2.7 + (y - 1.3) * 0.12;
-  const HINGE = { stab: [-5.9, 0, -0.07], flap: [wingTE(2.35) + FLAP_CHORD, 0, wingZ(2.35)], ail: [wingTE(4.6) + FLAP_CHORD, 0, wingZ(4.6)], hook: [-5.6, 0, -0.74], brake: [-2.7, 0, 0.575], nose: [5.0, 0, -0.8], main: [-0.35, 0, -0.75] };
-  const PARTS = {
-    stab: (m, s) => { const H = HINGE.stab, q = (x, y, z) => [x - H[0], y * s, z - H[2]]; m.quad(q(-4.4, 1.2, -0.05), q(-6.4, 3.4, -0.1), q(-7.5, 3.4, -0.1), q(-6.6, 1.1, -0.05), [0.64, 0.68, 0.71]); },
-    flap: (m, s) => { const H = HINGE.flap, q = (x, y) => [x - H[0], y * s, wingZ(y) - H[2]]; m.quad(q(wingTE(1.25) + FLAP_CHORD, 1.25), q(wingTE(3.45) + FLAP_CHORD, 3.45), q(wingTE(3.45), 3.45), q(wingTE(1.25), 1.25), [0.52, 0.56, 0.59]); },
-    ail: (m, s) => { const H = HINGE.ail, q = (x, y) => [x - H[0], y * s, wingZ(y) - H[2]]; m.quad(q(wingTE(3.55) + FLAP_CHORD, 3.55), q(wingTE(5.7) + FLAP_CHORD, 5.7), q(wingTE(5.7), 5.7), q(wingTE(3.55), 3.55), [0.52, 0.56, 0.59]); },
-    hook: m => { m.bar([0, 0, 0], [-2.1, 0, 0], 0.05, [0.16, 0.16, 0.16]); m.bar([-2.1, 0, 0], [-2.26, 0, -0.06], 0.075, [0.85, 0.85, 0.82]); },
-    brake: m => m.quad([0, -0.42, 0], [0, 0.42, 0], [-1.6, 0.36, 0], [-1.6, -0.36, 0], [0.50, 0.54, 0.57]),
-    nose: m => { const strut = [0.75, 0.76, 0.75]; m.bar([0, 0, 0], [0, 0, -0.9], 0.07, strut); m.bar([-0.4, 0, -0.05], [0, 0, -0.65], 0.04, strut); wheel(m, 0, -0.17, -0.92, 0.29, 0.09); wheel(m, 0, 0.17, -0.92, 0.29, 0.09); },
-    main: (m, s) => { const strut = [0.75, 0.76, 0.75]; m.bar([0.15, s * 0.95, 0], [-0.15, s * 1.42, -0.85], 0.08, strut); m.bar([-0.15, s * 1.42, -0.85], [-0.55, s * 1.0, -0.05], 0.05, strut); wheel(m, -0.15, s * 1.55, -0.80, 0.37, 0.14); }
-  };
   function gearLegs(m) {
-    const strut = [0.75, 0.76, 0.75];
-    m.bar([5.0, 0, -0.8], [5.0, 0, -1.7], 0.07, strut); m.bar([4.6, 0, -0.85], [5.0, 0, -1.45], 0.04, strut);
-    wheel(m, 5.0, -0.17, -1.72, 0.29, 0.09); wheel(m, 5.0, 0.17, -1.72, 0.29, 0.09);
-    for (const s of [-1, 1]) { m.bar([-0.2, s * 0.95, -0.75], [-0.5, s * 1.42, -1.6], 0.08, strut); m.bar([-0.5, s * 1.42, -1.6], [-0.9, s * 1.0, -0.8], 0.05, strut); wheel(m, -0.5, s * 1.55, -1.55, 0.37, 0.14); }
+    const base = m.map;
+    for (const [k, s] of [['nose', 0], ['main', -1], ['main', 1]]) { const H = HINGE[k], f = q => [q[0] + H[0], q[1], q[2] + H[2]]; m.map = base ? q => base(f(q)) : f; PARTS[k](m, s); }
+    m.map = base;
   }
   function bomber(m) {
     const p = [0.47, 0.35, 0.29], d = [0.33, 0.24, 0.20], red = [0.72, 0.18, 0.12];
@@ -424,6 +495,18 @@ void main() {
       const suit = [0.20, 0.24, 0.17], leg = (x, y, z, r) => { const o = []; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.2832; o.push([x + r * 0.3 * Math.sin(a), s * y + r * Math.cos(a), z + r * Math.sin(a)]); } return o; };
       m.loft([leg(-0.25, 0.10, -0.62, 0.085), leg(0.10, 0.125, -0.60, 0.080), leg(0.34, 0.145, -0.60, 0.066), leg(0.40, 0.147, -0.63, 0.060)], suit); m.loft([leg(0.40, 0.147, -0.64, 0.058), leg(0.56, 0.150, -0.86, 0.050), leg(0.62, 0.150, -0.98, 0.055)], suit); m.box(0.55, 0.70, s * 0.150 - 0.045, s * 0.150 + 0.045, -1.04, -0.95, [0.05, 0.05, 0.05]);
     }
+    // nothing of the sea may show between the panel, the glare shield and the walls: the corners are closed
+    for (const s of [-1, 1]) {
+      m.quad([px(-0.19), s * 0.46, -0.19], [px(-0.19), s * 0.66, -0.19], [px(-0.62), s * 0.66, -0.62], [px(-0.62), s * 0.46, -0.62], grey);
+      m.quad([0.60, s * 0.44, -0.184], [1.45, s * 0.30, -0.366], [1.45, s * 0.66, -0.40], [0.74, s * 0.66, -0.235], black);
+      m.quad([0.74, s * 0.58, -0.24], [0.74, s * 0.66, -0.235], [-0.9, s * 0.70, -0.19], [-0.9, s * 0.62, -0.19], black);
+      m.quad([px(-0.19), s * 0.46, -0.19], [px(-0.19), s * 0.66, -0.19], [0.74, s * 0.66, -0.235], [0.60, s * 0.44, -0.184], black);
+      m.quad([0.62, s * 0.47, -0.62], [0.62, s * 0.66, -0.62], [px(-0.62), s * 0.66, -0.62], [px(-0.62), s * 0.46, -0.62], trim);
+      m.quad([0.62, s * 0.46, -0.20], [px(-0.19), s * 0.46, -0.19], [px(-0.62), s * 0.46, -0.62], [0.62, s * 0.46, -0.62], grey);
+    }
+    // the seat behind the pilot and the bulkhead it stands against: looking back, the cockpit is closed
+    m.quad([-0.62, -0.62, -1.05], [-0.62, 0.62, -1.05], [-0.62, 0.62, -0.19], [-0.62, -0.62, -0.19], black);
+    m.box(-0.60, -0.47, -0.25, 0.25, -1.05, -0.02, [0.13, 0.14, 0.13]); m.box(-0.58, -0.44, -0.15, 0.15, -0.02, 0.21, [0.10, 0.10, 0.10]); m.box(-0.47, -0.455, -0.03, 0.03, 0.02, 0.19, [0.82, 0.70, 0.10]);
     // posts of the combining glass
     for (const s of [-1, 1]) { m.bar([0.56, s * 0.142, -0.175], [0.50, s * 0.142, 0.088], 0.0035, edge); }
     m.bar([0.50, -0.142, 0.088], [0.50, 0.142, 0.088], 0.0022, edge);
@@ -454,7 +537,7 @@ void main() {
     T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
     const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
     build('own', m => carrier(m, LOOKS.own, true)); build('crew', crew); SHOOT.forEach(([face, pose], i) => build('shooter' + i, m => person(m, SHOOTER[0], SHOOTER[1], face, JERSEY.yellow, pose))); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
-    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
+    build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('jetIn', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, open: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
     for (const k in PARTS) { if (PARTS[k].length > 1) { build(k + 'L', m => PARTS[k](m, -1)); build(k + 'R', m => PARTS[k](m, 1)); } else build(k, PARTS[k]); }
     build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh); for (const s of SWITCHES) build('sw_' + s.k, m => switchMesh(m, s));
     M.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, M.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -548,8 +631,9 @@ void main() {
     gl.uniform1f(v.uGloss, 0.25);
     for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }
     const p = sc.plane;
-    if (p && !sc.inside) {
-      const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(M.jet, mat);
+    if (p) {
+      // from the cockpit the pilot sees their own wings and tail too: the same jet, without the canopy that would be round their head
+      const r = cross(p.f, p.u), mat = bodyMatrix(p.f, r, p.u, p.x - cam.x, p.y - cam.y, p.z - cam.z); gl.uniform1f(v.uFloor, -1e9); drawMesh(sc.inside ? M.jetIn : M.jet, mat);
       // a part turned about the wing's own axis at its hinge: a positive angle lifts what is behind the hinge
       const part = (name, H, a) => { const c = Math.cos(a), s = Math.sin(a), f = p.f, u = p.u; drawMesh(M[name], bodyMatrix([f[0] * c - u[0] * s, f[1] * c - u[1] * s, f[2] * c - u[2] * s], r, [u[0] * c + f[0] * s, u[1] * c + f[1] * s, u[2] * c + f[2] * s], p.x - cam.x + f[0] * H[0] + r[0] * H[1] + u[0] * H[2], p.y - cam.y + f[1] * H[0] + r[1] * H[1] + u[1] * H[2], p.z - cam.z + f[2] * H[0] + r[2] * H[1] + u[2] * H[2])); };
       const sp = p.sp || 0, sr = p.sr || 0, flap = p.flapPos || 0, up = 1 - p.gearPos;

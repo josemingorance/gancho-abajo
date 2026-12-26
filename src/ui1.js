@@ -374,6 +374,10 @@
   function aim(p, dt) {
     const r = cross(p.f, p.u); let yaw = look.yaw, pit = look.pitch;
     const F = view.F * (ui.zoom ? 1.9 : 1);
+    if (ui.orbit) {                                     // for looking the model over: a camera on a pole, turned and raised at will
+      const o = ui.orbit, v = turnHead(p.f, p.u, o.yaw, o.pit);
+      return Sim.camera({ x: p.x - v.f[0] * o.dist, y: p.y - v.f[1] * o.dist, z: p.z - v.f[2] * o.dist }, v, view.F * (o.zoom || 1), view.cx, view.h * 0.5);
+    }
     if (ui.outside >= 2) {
       // a camera that stays put and follows the plane with a long lens: beside its path for a pass, or on the ship's landing platform
       chase.on = false;
