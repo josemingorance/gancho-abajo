@@ -29,6 +29,7 @@ La versión anterior, de corte arcade, está en `arcade.html`. Las dos comparten
 | `C` · `Z` | Mirar a tu barco · zoom |
 | `V` | Cámaras: cabina, persecución, pasada y cubierta |
 | `Y` | Apontaje automático: el avión vuelve, aterriza y rueda a la catapulta |
+| `N` | Mapa grande: barcos, bombarderos, antiaérea y ruta de aproximación |
 | `L` | Etiquetas con el nombre de cada instrumento |
 | `R` · `J` | Remolque a la catapulta, u otra pasada en la escuela · vaciar combustible |
 | `M` | El ratón pasa a ser la palanca |
@@ -47,7 +48,7 @@ La versión anterior, de corte arcade, está en `arcade.html`. Las dos comparten
   | `A` | Disparar; en la catapulta, saludar |
   | `B` · `X` · `Y` | Aerofreno y frenos · cambiar de arma · apontaje automático |
   | Cruceta | `↑` tren · `↓` flaps · `←` gancho · `→` ayuda |
-  | `Vista` · `Menú` | Cámaras · pausa |
+  | `Vista` · `Menú` | Cámaras, y mantenida, el mapa · pausa |
   | Palanca izquierda pulsada | Remolque, o volver a empezar en la escuela y en vuelo libre |
 
   En la portada, `A` empieza la misión, `X` la escuela e `Y` el vuelo libre. El mando vibra en la catapulta, al enganchar y al disparar.
@@ -67,6 +68,8 @@ El botón «Inclinación», en la portada y en la pausa, o «Inclinar», junto a
 ## Una salida completa
 
 Arriba a la izquierda tienes siempre el **objetivo**: qué toca hacer, hacia qué lado girar y a cuántas millas está. Una aguja lo señala, y en el mundo lo marca un recuadro con su nombre o, si queda fuera de la vista, una flecha en el borde de la pantalla.
+
+Arriba a la derecha hay un **minimapa** con el morro hacia arriba. Con `N`, o pulsándolo, se abre el mapa grande con el norte arriba: tu barco y su ruta de aproximación, el rival con el alcance de su antiaérea, los bombarderos y la línea hasta tu objetivo. El juego no se detiene mientras lo miras.
 
 1. **Catapulta.** Flaps en medio, motor al tope y `Intro` para saludar. La oficial de catapulta te devuelve el saludo, toca la cubierta y señala a proa: entonces sales. Ya en el aire, tren y flaps arriba.
 2. **Ataque.** El aro del visor marca dónde caerá la bomba o el cohete si lo sueltas en ese instante. El barco rival dispara a partir de unos cuatro kilómetros.

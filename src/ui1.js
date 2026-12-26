@@ -175,7 +175,7 @@
   };
 
   // ----- session -----
-  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, land: false, outside: 0, zoom: false, labels: false, hover: null, point: null, device: 'keys', lastPlay: 'play' };
+  const ui = { mode: 'title', paused: false, shop: false, help: false, assisted: false, auto: false, land: false, outside: 0, zoom: false, labels: false, hover: null, point: null, map: false, device: 'keys', lastPlay: 'play' };
   let state = null, prev = null, acc = 0;
   const fx = { shake: 0, flash: 0, fade: 0, puffs: [], toasts: [], call: null, gmax: 1 };
   const board = [];                                     // the greenie board: the last passes, as the signal officer marked them
@@ -187,7 +187,7 @@
   const hand = { lever: null, burner: false };          // a lever set outright by a slider, a wheel or a joystick; and the afterburner gate
   const pointers = new Map();
   const HOLD = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down', w: 'thrUp', s: 'thrDown', a: 'yawL', d: 'yawR', ' ': 'fire', b: 'brake', ',': 'trimDown', '.': 'trimUp' };
-  const TAP = { g: 'gear', f: 'flaps', h: 'hook', t: 'assist', x: 'weapon', 1: 'gun', 2: 'rockets', 3: 'bombs', enter: 'salute', r: 'tow', j: 'dump', c: 'home', z: 'zoom', v: 'view', m: 'mouse', l: 'labels', y: 'auto' };
+  const TAP = { g: 'gear', f: 'flaps', h: 'hook', t: 'assist', x: 'weapon', 1: 'gun', 2: 'rockets', 3: 'bombs', enter: 'salute', r: 'tow', j: 'dump', c: 'home', z: 'zoom', v: 'view', m: 'mouse', l: 'labels', y: 'auto', n: 'map' };
   function press(k) {
     held.add(k); tapped.add(k);
     if (k === 'thrUp') hand.burner = state.plane.lever >= MIL - 0.004;     // the lever stops at full dry power; a second push goes through the gate
@@ -200,6 +200,7 @@
     if (k === 'view') { ui.outside = ((ui.outside | 0) + 1) % 4; look.yaw = look.pitch = 0; chase.spot = null; toast('CÁMARA: ' + ['CABINA', 'PERSECUCIÓN', 'PASADA', 'CUBIERTA'][ui.outside]); return; }
     if (k === 'mouse') { toggleMouse(); return; }
     if (k === 'tow' && state.mode === 'free' && state.plane.state === 'fly' && !state.plane.wow) { freeStart(); return; }      // in the air, R starts the free flight again
+    if (k === 'map') { ui.map = !ui.map; return; }
     if (k === 'labels') { ui.labels = !ui.labels; toast(ui.labels ? 'ETIQUETAS A LA VISTA' : 'ETIQUETAS OCULTAS'); return; }
     if (k === 'auto') { autoLand(); return; }
     if (k === 'gun' || k === 'rockets' || k === 'bombs') latch.weapon = { gun: 0, rockets: 1, bombs: 2 }[k];
@@ -320,9 +321,15 @@
     const lx = axis('lookX'), ly = axis('lookY');
     if (lx || ly) { pad.look = true; look.yaw = lx * (ui.outside ? 3.1 : 2.3); look.pitch = clamp(-ly * 1.1, -0.95, 1.2); } else if (pad.look) { pad.look = false; look.yaw = look.pitch = 0; }
     if ((ui.auto || ui.land) && (Math.abs(joy.roll) > 0.35 || Math.abs(joy.pitch) > 0.35 || joy.thr !== 0)) takeOver('stick');
+    { const b = g.buttons[m.buttons.view], down = !!b && b.pressed, now = performance.now();
+      if (down && !pad.viewT) { pad.viewT = now; pad.viewLong = false; }
+      else if (down && !pad.viewLong && now - pad.viewT > 380) { pad.viewLong = true; flick('map'); }
+      else if (!down && pad.viewT) { if (!pad.viewLong) flick('view'); pad.viewT = 0; } }
+    if (ui.map && hit('brake')) ui.map = false;
     g.buttons.forEach((b, i) => {
       if (!b.pressed || pad.was[i]) return;
       for (const k in m.buttons) if (m.buttons[k] === i) {
+        if (k === 'view') continue;
         if (k === 'fire') { if (p.state === 'cat') flick('salute'); else takeOver(k); }
         else if (k === 'pause') setPaused(true);
         else if (PAD_HELD.includes(k)) takeOver(k);

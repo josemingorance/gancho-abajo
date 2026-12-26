@@ -26,11 +26,12 @@
   }
 
   // ----- keys -----
-  const VIEW_KEYS = ['home', 'zoom', 'view', 'labels', 'auto', 'mouse'];
+  const VIEW_KEYS = ['home', 'zoom', 'view', 'labels', 'auto', 'mouse', 'map'];
   // Touching any flight control takes the plane back from the scripted pilot.
   function takeOver(k) { if ((ui.auto || ui.land) && !VIEW_KEYS.includes(k)) { ui.auto = ui.land = false; paintOptions(); banner('Tienes el avión'); } }
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
+      if (ui.map) { ui.map = false; return; }           // the map shuts first
       if (performance.now() - (mouse.escT || -1e9) < 400) return;      // the same press that has just freed the mouse and paused
       if (pad.learn) { pad.learn = null; paintHelp(); } else if (ui.help) closeHelp(); else if (ui.shop) closeShop(); else setPaused(!ui.paused);
       return;
@@ -86,7 +87,8 @@
   const letGo = e => {
     mouse.fire = false; if (!look.drag || e.pointerId !== look.drag.id) return; look.drag = null;
     if (click && e.type === 'pointerup' && playing() && performance.now() - click.t < 700) {
-      if (click.k) { takeOver(click.k); flick(click.k); if (!['auto', 'salute'].includes(click.k)) Snd.clunk(); }
+      if (ui.map) ui.map = false;                       // a click anywhere puts the map away
+      else if (click.k) { takeOver(click.k); flick(click.k); if (!['auto', 'salute'].includes(click.k)) Snd.clunk(); }
       else if (!ui.outside) look.yaw = look.pitch = 0;
     } else if (!ui.outside && look.pitch > -0.2) look.yaw = look.pitch = 0;      // a glance round ends by itself; eyes left down on the panel stay there until a click on nothing
     click = null;
@@ -191,7 +193,7 @@
   function resetBoard() {
     fx.puffs = []; fx.toasts = []; fx.call = null; fx.shake = fx.flash = fx.fade = fx.tow = 0; fx.gmax = 1;
     look.yaw = look.pitch = look.y = look.p = 0; look.home = false; look.drag = null; chase.on = false;
-    ui.outside = 0; ui.zoom = ui.auto = ui.land = false; ui.hover = null; look.yaw = look.pitch = 0; prev = null; acc = 0; board.length = 0; paintBoard();
+    ui.outside = 0; ui.zoom = ui.auto = ui.land = ui.map = false; ui.hover = null; look.yaw = look.pitch = 0; prev = null; acc = 0; board.length = 0; paintBoard();
     dropInput();
   }
   const seed = () => (Date.now() >>> 0) || 1;

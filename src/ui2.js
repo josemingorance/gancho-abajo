@@ -197,7 +197,8 @@
     hook: ['GANCHO', 'Gancho de apontaje', 'H', p => p.hook ? 'ABAJO' : 'ARRIBA', p => p.hook],
     weapon: ['ARMA', 'Selector de armas', 'X', p => ARMS[p.weapon], () => false],
     dump: ['VACIAR', 'Vaciado de combustible', 'J', p => p.dump ? 'ABIERTO' : 'CERRADO', p => p.dump],
-    auto: ['AUTO', 'Apontaje automático: vuelve y aterriza solo', 'Y', () => ui.land ? 'ATERRIZA' : 'APAGADO', () => ui.land]
+    auto: ['AUTO', 'Apontaje automático: vuelve y aterriza solo', 'Y', () => ui.land ? 'ATERRIZA' : 'APAGADO', () => ui.land],
+    map: ['MAPA', 'Mapa: ampliar para verlo todo', 'N', () => '', () => false]
   };
   const leverAngles = p => ({ gear: p.gear ? -0.7 : 0.7, hook: p.hook ? -0.7 : 0.7, flaps: [0.7, 0, -0.7][p.flap], assist: [0.7, 0, -0.7][p.assist], weapon: [0.7, 0, -0.7][p.weapon], dump: p.dump ? -0.7 : 0.7, salute: 0, auto: 0 });
   let spots = [], tips = [];
@@ -237,6 +238,48 @@
     const w = Math.max(ctx.measureText(a).width, ctx.measureText(b).width) + 18, x = clamp(mx + 16, 4, view.w - w - 4), y = clamp(my + 22, view.top + 4, view.h - 44);
     ctx.fillStyle = 'rgba(14,16,14,.92)'; ctx.fillRect(x, y, w, 40); const e = new Path2D(); e.rect(x, y, w, 40); ink(e, C.lamp, 1);
     text(a, x + 9, y + 13, 12, 'left', C.lamp); text(b, x + 9, y + 29, 11, 'left', '#e8efe9', 400);
+  }
+
+  // ----- the map: a small one in the corner, nose up, and a big one with north up that opens over the picture -----
+  function drawMini(p) {
+    const small = view.w < 620 || view.h < 460, r = small ? (view.tall ? 34 : 30) : 62, x = view.w - r - 12, y = view.top + r + (small ? 6 : 12);
+    ctx.fillStyle = 'rgba(6,12,9,.68)'; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, 7); ctx.fill();
+    const span = drawScope(ctx, p, x, y, r, false);
+    if (ui.hover === 'map') { const b = new Path2D(); b.arc(x, y, r + 4, 0, 7); ink(b, C.lamp, 2); }
+    if (!small) { ctx.font = `700 10px ${FONT_M}`; const s = span + ' MI · ' + hint('N: MAPA', 'TOCA: MAPA', 'VISTA LARGA: MAPA'), w = ctx.measureText(s).width + 10; ctx.fillStyle = 'rgba(6,12,9,.68)'; ctx.fillRect(x - w / 2, y + r + 6, w, 15); text(s, x, y + r + 14, 10, 'center', '#9fd9b4'); }
+    spots.push({ k: 'map', x, y, w: r + 4, h: r + 4 });
+  }
+  function drawMap(p) {
+    const st = state, own = st.own, e = st.mode === 'play' && st.enemy && !st.enemy.sunk ? st.enemy : null, foes = st.mode === 'play' ? st.foes : [];
+    const S = Math.min(view.w - 32, view.h - view.top - 40, 680), cx = view.w / 2, cy = view.top + (view.h - view.top) / 2 + 4, x0 = cx - S / 2, y0 = cy - S / 2;
+    // everything that matters fits, with room to spare; never closer than three miles across
+    const all = [p, own].concat(e ? [e] : [], foes), xs = all.map(q => q.x), ys = all.map(q => q.y), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const half = Math.max(3 * NM, (Math.max(...xs) - Math.min(...xs)) / 2 * 1.22 + 1.2 * NM, (Math.max(...ys) - Math.min(...ys)) / 2 * 1.22 + 1.2 * NM), k = S / 2 / half;
+    const at = q => [cx + (q.x - mx) * k, cy - (q.y - my) * k], miles = q => dec(shipFar(p, q) / NM, 1) + ' MI';
+    ctx.save(); ctx.fillStyle = 'rgba(8,13,11,.93)'; ctx.fillRect(x0, y0, S, S); const frame = new Path2D(); frame.rect(x0, y0, S, S); ink(frame, '#5d7a69', 1.5); ctx.beginPath(); ctx.rect(x0, y0, S, S); ctx.clip();
+    // a grid in whole miles
+    const step = [1, 2, 5, 10, 20, 50].find(v => half / NM / v <= 4) || 100, g = new Path2D();
+    for (let i = Math.ceil((mx - half) / (step * NM)); i * step * NM < mx + half; i++) { const X = cx + (i * step * NM - mx) * k; g.moveTo(X, y0); g.lineTo(X, y0 + S); }
+    for (let i = Math.ceil((my - half) / (step * NM)); i * step * NM < my + half; i++) { const Y = cy - (i * step * NM - my) * k; g.moveTo(x0, Y); g.lineTo(x0 + S, Y); }
+    ink(g, 'rgba(125,255,168,.13)', 1);
+    const tag = (s, x, y, col) => { ctx.font = `700 11px ${FONT_M}`; const w = ctx.measureText(s).width + 8, X = clamp(x, x0 + w / 2 + 4, x0 + S - w / 2 - 4), Y = clamp(y, y0 + 12, y0 + S - 12); ctx.fillStyle = 'rgba(8,13,11,.82)'; ctx.fillRect(X - w / 2, Y - 8, w, 16); text(s, X, Y + 1, 11, 'center', col); };
+    const ship = (q, col) => { const [X, Y] = at(q); ctx.save(); ctx.translate(X, Y); ctx.rotate(q.hdg); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(5, -6); ctx.lineTo(5, 11); ctx.lineTo(-5, 11); ctx.lineTo(-5, -6); ctx.closePath(); ctx.fill(); ctx.restore(); return [X, Y]; };
+    // our ship, with the way in: the landing course runs out astern
+    { const A = at(Sim.landPoint(own, 0, 0)), B = at(Sim.landPoint(own, -8 * NM, 0)), l = new Path2D(); l.moveTo(A[0], A[1]); l.lineTo(B[0], B[1]); ink(l, SC.a, 1.4, [8, 6]); const M = at(Sim.landPoint(own, -4 * NM, 0)); tag('APROXIMACIÓN', M[0], M[1] + 14, SC.a);
+      const [X, Y] = ship(own, SC.a); tag(own.name.toUpperCase() + ' · ' + miles(own), X, Y - 24, SC.a); }
+    if (e) { const [X, Y] = ship(e, SC.r), ring = new Path2D(); ring.arc(X, Y, Sim.FLAK_RANGE * k, 0, 7); ink(ring, 'rgba(255,106,85,.75)', 1.3, [5, 5]); tag(e.name.toUpperCase() + ' · ' + miles(e), X, Y - 24, SC.r); tag('ANTIAÉREA', X, Y + Sim.FLAK_RANGE * k + 12, 'rgba(255,150,130,.95)'); }
+    foes.forEach((f, i) => { const [X, Y] = at(f); ctx.save(); ctx.translate(X, Y); ctx.rotate(f.hdg); ctx.fillStyle = SC.r; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(6, 6); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill(); ctx.restore(); const l = new Path2D(), O = at(own); l.moveTo(X, Y); l.lineTo(O[0], O[1]); ink(l, 'rgba(255,106,85,.35)', 1, [2, 6]); if (i < 3) tag('BOMBARDERO · ' + miles(f), X, Y + 18, SC.r); });
+    // the line to what has to be done, and ourselves on top
+    const o = objective(p), P0 = at(p);
+    if (o.at) { const T0 = at(o.at), l = new Path2D(); l.moveTo(P0[0], P0[1]); l.lineTo(T0[0], T0[1]); ink(l, 'rgba(255,194,74,.8)', 1.6); }
+    ctx.save(); ctx.translate(P0[0], P0[1]); ctx.rotate(p.hdg); ctx.fillStyle = SC.w; ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(9, 9); ctx.lineTo(0, 4); ctx.lineTo(-9, 9); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#0a100d'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+    tag('TÚ · ' + String(Math.round((p.hdg / DEG + 360) % 360)).padStart(3, '0') + '° · ' + fmt(Math.max(0, (p.z - Sim.REST) / FT)) + ' FT', P0[0], P0[1] + 24, SC.w);
+    ctx.restore();
+    // what the map says about itself: north, scale, the task and how to shut it
+    text('MAPA', x0 + 14, y0 + 18, 15, 'left', C.lamp); text('OBJETIVO: ' + o.what, x0 + 78, y0 + 18, 12, 'left', '#e8efe9');
+    { const nx = x0 + S - 26, ny = y0 + 34, n = new Path2D(); n.moveTo(nx, ny - 16); n.lineTo(nx + 7, ny + 6); n.lineTo(nx, ny + 1); n.lineTo(nx - 7, ny + 6); n.closePath(); ctx.fillStyle = SC.g; ctx.fill(n); text('N', nx, ny + 18, 12, 'center', SC.g); }
+    { const len = step * NM * k, bx = x0 + 16, by = y0 + S - 20, b = new Path2D(); b.moveTo(bx, by - 5); b.lineTo(bx, by); b.lineTo(bx + len, by); b.lineTo(bx + len, by - 5); ink(b, SC.g, 1.5); text(step + ' MI', bx + len / 2, by - 11, 11, 'center', SC.g); }
+    text(hint('N, Esc o un clic lo cierran', 'Un toque lo cierra', 'Vista mantenida o B lo cierran'), x0 + S - 14, y0 + S - 16, 11, 'right', '#9aa79f', 400);
   }
 
   // ----- what to do now, where it is and how far: always in sight, so that nobody gets lost -----
@@ -415,7 +458,7 @@
     else if (p.state !== 'dead' && view.w > 900) drawHud(p, now);
     if (ui.mode === 'play' && p.state !== 'dead' && view.w >= 620) drawObjective(p);
     if (ui.mode === 'play' && p.state !== 'dead') drawTips();
-    if ((view.tall || view.h < 460 || ui.outside) && ui.mode === 'play' && p.state !== 'dead') { const r = view.tall ? 34 : 30, x = view.w - r - 10, y = view.top + r + 6; ctx.fillStyle = 'rgba(6,12,9,.62)'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); drawScope(ctx, p, x, y, r, false); }
+    if (ui.mode === 'play' && p.state !== 'dead') { drawMini(p); if (ui.map) drawMap(p); }
     // sight narrows and greys as blood leaves the head
     const grey = clamp((p.strain - 0.35) / 0.8, 0, 1), out = p.out > 0 ? 1 : 0;
     if (grey > 0 || out) { const R = Math.hypot(view.w, view.h) / 2, q = ctx.createRadialGradient(view.cx, view.cy, R * (0.75 - 0.7 * grey), view.cx, view.cy, R * (1.25 - 0.6 * grey)); q.addColorStop(0, `rgba(8,9,9,${out ? 0.93 : 0.25 * grey})`); q.addColorStop(1, `rgba(8,9,9,${out ? 0.98 : 0.96 * grey})`); ctx.fillStyle = q; ctx.fillRect(0, 0, view.w, view.h); }
