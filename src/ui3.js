@@ -87,7 +87,7 @@
     if (click && e.type === 'pointerup' && playing() && performance.now() - click.t < 700) {
       if (click.k) { takeOver(click.k); flick(click.k); if (!['auto', 'salute'].includes(click.k)) Snd.clunk(); }
       else if (!ui.outside) look.yaw = look.pitch = 0;
-    }
+    } else if (!ui.outside && look.pitch > -0.2) look.yaw = look.pitch = 0;      // a glance round ends by itself; eyes left down on the panel stay there until a click on nothing
     click = null;
   };
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(t, letGo);

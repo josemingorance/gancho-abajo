@@ -1063,6 +1063,9 @@ const Sim = (() => {
   const cm0 = flap => -0.17 * flap;
   const DE = [-24 * DEG, 10.5 * DEG], DA = 25 * DEG, DR = 30 * DEG;
   const landingLaw = p => p.flap > 0 && p.kcas < GEAR_KT * KT;
+  // With the flaps out the stick sets the angle of attack only while the plane is slow. By 195 kt it asks for g, as it does clean:
+  // otherwise a plane that keeps accelerating with its flaps down climbs whatever the stick says. 1 is the slow law, 0 the fast one.
+  const slowLaw = p => landingLaw(p) ? clamp((195 * KT - p.kcas) / (30 * KT), 0, 1) : 0;
 
   // Load factor that keeps the present flight path with the stick let go: it carries the weight in a bank up to 60 degrees.
   function neutralG(gamma, roll) {
@@ -1112,25 +1115,28 @@ const Sim = (() => {
     p.sp = sp; p.sr = sr; p.sy = sy;
     const roll = Math.atan2(-r[2], u[2]), landing = landingLaw(p);
     const pull = lift + thrust * Math.sin(alpha);
-    let aCmd;                                          // wanted angle of attack, degrees
-    if (landing && p.assist < 2) {
+    const slow = slowLaw(p), byAngle = landing && p.assist < 2 ? slow : 0, soft = landing && slow > 0.5;
+    let aCmd = 0, aAngle = 0;                          // wanted angle of attack, degrees
+    if (byAngle > 0) {
       // Landing law: the stick moves the angle of attack either side of the trimmed one. Let go and the plane returns to it.
-      p.hold = null;
-      aCmd = clamp(p.trim + sp * (sp > 0 ? 9 : 8), -4, 19);
-    } else {
+      if (byAngle >= 1) p.hold = null;
+      aAngle = clamp(p.trim + sp * (sp > 0 ? 9 : 8), -4, 19);
+    }
+    if (byAngle < 1) {
       // Up-and-away law, and the path-holding landing mode: the stick asks for g and, let go, the flight path stays put.
-      const top = landing ? 1.6 : 7.5, bottom = landing ? 0.4 : -2.5, idle = neutralG(gamma, roll);
+      const top = soft ? 1.6 : 7.5, bottom = soft ? 0.4 : -2.5, idle = neutralG(gamma, roll);
       let n = idle + (sp > 0 ? sp * (Math.max(top, idle + 0.3) - idle) : sp * (idle - Math.min(bottom, idle - 0.3)));
-      if (Math.abs(sp) > 0.03 || p.wow) p.hold = null;
+      if (Math.abs(sp) > 0.03 || p.wow || byAngle > 0) p.hold = null;      // while the two laws overlap the trimmed angle still lifts the nose: no path is held yet
       else {
-        if (p.hold === null) p.hold = landing && glideReady(st) ? 'glide' : gamma;
+        if (p.hold === null) p.hold = soft && glideReady(st) ? 'glide' : gamma;
         if (p.hold === 'glide' && !glideReady(st)) p.hold = gamma;
         const want = p.hold === 'glide' ? glideAngle(st) : p.hold;
-        n += clamp(V / G * (landing ? 1.3 : 0.7) * (want - gamma), -0.35, 0.35);
+        n += clamp(V / G * (soft ? 1.3 : 0.7) * (want - gamma), -0.35, 0.35);
       }
-      aCmd = alphaFor((n * m * G - thrust * Math.sin(alpha)) / Math.max(1, qS), M, flap, landing ? -2 : -8, landing ? 14 : 28);
+      aCmd = alphaFor((n * m * G - thrust * Math.sin(alpha)) / Math.max(1, qS), M, flap, soft ? -2 : -8, soft ? 14 : 28);
     }
-    const settle = landing ? 2.0 : 3.2;
+    aCmd += (aAngle - aCmd) * byAngle;
+    const settle = soft ? 2.0 : 3.2;
     const qSteady = p.wow ? 0 : pull / (m * V) - G * up[2] / V;
     const qCmd = clamp(qSteady + settle * (aCmd * DEG - alpha), -0.6, 0.7);
     // roll about the flight path, not about the nose, and keep the sideslip where the pedals ask for it
@@ -1713,8 +1719,11 @@ const Sim = (() => {
     // flight path: how hard to pull for the path to swing onto the wanted climb angle, whatever the control law makes of the stick
     const pathTo = (want, k) => {
       const dn = clamp(V / G * (k || 0.9) * (want - gam), -2.2, 4.5), idle = neutralG(gam, p.roll);
-      if (landing && p.assist < 2) out.pitch = clamp((dn * 17 + (1 / Math.max(0.6, Math.cos(p.roll)) - 1) * 9 + (ONSPEED - p.trim)) / 9, -1, 1);
-      else { const top = landing ? 1.6 : 7.5, bot = landing ? 0.4 : -2.5, n = Math.cos(gam) / Math.max(Math.cos(p.roll), 0.25) + dn; out.pitch = clamp(n > idle ? (n - idle) / (top - idle) : (n - idle) / (idle - bot), -1, 1); if (Math.abs(out.pitch) < 0.012) out.pitch = 0; }
+      // the same mix of laws as the plane's own: by angle when slow with the flaps out, by g otherwise
+      const slow = slowLaw(p), w = landing && p.assist < 2 ? slow : 0, soft = landing && slow > 0.5; let a = 0, g = 0;
+      if (w > 0) a = clamp((dn * 17 + (1 / Math.max(0.6, Math.cos(p.roll)) - 1) * 9 + (ONSPEED - p.trim)) / 9, -1, 1);
+      if (w < 1) { const top = soft ? 1.6 : 7.5, bot = soft ? 0.4 : -2.5, n = Math.cos(gam) / Math.max(Math.cos(p.roll), 0.25) + dn; g = clamp(n > idle ? (n - idle) / (top - idle) : (n - idle) / (idle - bot), -1, 1); if (Math.abs(g) < 0.012) g = 0; }
+      out.pitch = g + (a - g) * w;
     };
     const levelAt = (z, max) => pathTo(clamp((z - p.z) * 0.0022 - p.vz * 0.0006, -(max || 0.2), max || 0.2));
     const speedTo = v => { out.lever = clamp(0.36 + (v - p.kcas) * 0.028 + gam * 1.6, 0, 1); if (p.kcas > v + 14 && p.flap < 2) out.brake = true; };
@@ -1821,7 +1830,7 @@ const Sim = (() => {
 
   return {
     G, DEG, KT, FT, NM, DECK, ANGLE, LAND, ISLAND, WIRES, AIM, SLOPE, CAT, LENS, PARKED, SHIP_V, WIND, AF, REST, ONSPEED, MIL, GEAR_KT, SINK_MAX, RUNOUT, SALUTE, FLAK_RANGE, NAMES, WEAPONS, NO_INPUT, MODE_FLAP,
-    clamp, wrap, dot, cross, unit, lut, basis, euler, bodyPoint, camera, toCam, project, stick, tilt, params, atmosphere, calibrated, aero, thrustAt, massOf, storeDrag, onSpeed, landingLaw,
+    clamp, wrap, dot, cross, unit, lut, basis, euler, bodyPoint, camera, toCam, project, stick, tilt, params, atmosphere, calibrated, aero, thrustAt, massOf, storeDrag, onSpeed, landingLaw, slowLaw,
     swell, deckHeight, onDeck, shipFrame, shipPoint, toLand, fromLand, landFrame, landPoint, windAt, approach, impact, newState, place, onCatapult, step, autopilot, waveOf, gradePass, neutralG
   };
 })();
@@ -3419,7 +3428,7 @@ void main() {
     if (click && e.type === 'pointerup' && playing() && performance.now() - click.t < 700) {
       if (click.k) { takeOver(click.k); flick(click.k); if (!['auto', 'salute'].includes(click.k)) Snd.clunk(); }
       else if (!ui.outside) look.yaw = look.pitch = 0;
-    }
+    } else if (!ui.outside && look.pitch > -0.2) look.yaw = look.pitch = 0;      // a glance round ends by itself; eyes left down on the panel stay there until a click on nothing
     click = null;
   };
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(t, letGo);
