@@ -31,5 +31,13 @@ print('duplicated ids',dup,'| used but missing',sorted(used-set(ids)))
 if '--debug' in sys.argv:
     k=ui.rindex('})();'); hook='  window.T = { get s() { return state; }, set s(v) { state = v; prev = null; }, ui, look, view, fx, hand, keys, begin, setPaused, updateDom, showCards, get meta() { return meta; }, get cam() { return cam; }, mouse, joy, touch, tilt, pad, latch, handleEvents, startDemo, Snd, get hot() { return spots; }, get tips() { return tips; }, switchAt, tipAt };\n'
     page=page.replace(ui,ui[:k]+hook+ui[k:])
+# every script must at least parse: a page that does not is never written
+import shutil,subprocess,tempfile
+if shutil.which('node'):
+    for name,t in (('sim',sim),('gfx',gfx),('ui',ui)):
+        with tempfile.NamedTemporaryFile('w',suffix='.js',delete=False,encoding='utf-8') as f: f.write(t)
+        r=subprocess.run(['node','--check',f.name],capture_output=True,text=True); os.unlink(f.name)
+        if r.returncode: sys.exit('syntax error in '+name+':\n'+r.stderr[:600])
+else: print('node not found: scripts not checked')
 out=next((a for a in sys.argv[1:] if not a.startswith('--')),os.path.join(HERE,'index.html'))
 open(out,'w',encoding='utf-8').write(page); print(len(page.encode()),'bytes',page.count('\n'),'lines')

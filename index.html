@@ -3225,7 +3225,7 @@ void main() {
       else if (e.type === 'waveoff') note(1, 'F');
       else if (e.type === 'again') { fx.gmax = 1; fx.call = null; banner('Otra pasada: en la senda, con todo fuera'); }
       else if (e.type === 'bolter') { note(2.5, 'B'); banner('Largo: ningún cable. Motor y otra vuelta', true); }
-      else if (e.type === 'trap') { credit(e.pay); fx.shake = 1; Snd.trap(); note(POINTS[e.mark], ui.land ? 'A' : String(e.wire)); if (ui.land && state.mode === 'school') ui.land = false;      // in the school the next pass is yours again banner(passNote(e) + (e.pay ? ' · +' + e.pay + ' €' : ''), e.mark < 3, true); }
+      else if (e.type === 'trap') { credit(e.pay); fx.shake = 1; Snd.trap(); note(POINTS[e.mark], ui.land ? 'A' : String(e.wire)); if (ui.land && state.mode === 'school') ui.land = false; banner(passNote(e) + (e.pay ? ' · +' + e.pay + ' €' : ''), e.mark < 3, true); }
       else if (e.type === 'parked') { if (e.towed) fx.tow = 0.7; else if (e.pay) { credit(e.pay); toast('AL MILÍMETRO +' + e.pay + ' €'); } }
       else if (e.type === 'lost') {
         fx.shake = 1; fx.flash = 1; Snd.boom(); puff('flash', e.x, e.y, e.z, 9, 0.8, 6, 10); puff(e.why === 'agua' ? 'foam' : 'smoke', e.x, e.y, Math.max(1, e.z), 9, 4, 12, 14);
