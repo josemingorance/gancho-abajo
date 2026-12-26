@@ -39,13 +39,19 @@
   const POINTS = { 5: 5, 4: 4, 3: 3, 2: 2, 0: 0 };
   const FAULT = { alto: 'alto', bajo: 'bajo', derecha: 'a la derecha', izquierda: 'a la izquierda', lento: 'lento', rapido: 'rápido', fuera: 'orden de frustrar', inicio: 'al inicio', medio: 'a media pasada', cerca: 'cerca', rampa: 'en la rampa' };
   const LSO = { balon: 'Bola. Recibido', motor: '¡Motor!', alto: 'Vas alto', izquierda: 'Ven a la izquierda', derecha: 'Ven a la derecha', lento: 'Vas lento', rapido: 'Vas rápido', gancho: '¡Gancho! ¡Gancho!', fuera: '¡Al aire! ¡Al aire!' };
+  // The people on the radio. All of them are made up.
+  const CAST = {
+    lso: { tag: 'SEÑALES «PALA»', pitch: 0.85, rate: 1.35 }, cat: { tag: 'CATAPULTA «CHISPA»', pitch: 1.25, rate: 1.25 },
+    boss: { tag: 'TORRE «JEFE»', pitch: 0.6, rate: 1.15 }, ctl: { tag: 'CONTROL', pitch: 1.1, rate: 1.2 }
+  };
+  const ME = 'Tres-cero-uno', SEAS = [0.05, 0.3, 0.7];
   const FLAPS = ['ARRIBA', 'MEDIO', 'TODO'], ASSIST = ['MANUAL', 'GAS AUTO', 'SENDA'], ARMS = ['CAÑÓN', 'COHETES', 'BOMBAS'];
   const fmt = n => Math.round(n).toLocaleString('es-ES'), dec = (n, d) => n.toFixed(d).replace('.', ',');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ----- saved progress (one browser, a convenience) -----
   const KEY = 'gancho-abajo-v1';
-  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 1, rev: 2, from: 'final', pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
+  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 1, rev: 2, from: 'final', free: 'cat', sea: 1, hour: 0, pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
   let meta = blankMeta();
   function loadMeta(hot) {
     const m = blankMeta();
@@ -55,6 +61,7 @@
       m.money = Math.max(0, +src.money || 0); m.best = Math.max(0, +src.best || 0);
       m.sound = src.sound !== false; m.invert = src.invert === true; m.flip = src.flip === true;
       m.assist = (src.rev | 0) >= 2 ? clamp(src.assist | 0, 0, 2) : 1;      // the automatic throttle became the starting choice m.from = src.from === 'pattern' ? 'pattern' : 'final';
+      m.free = ['cat', 'air', 'final'].includes(src.free) ? src.free : 'cat'; m.sea = clamp(src.sea === undefined ? 1 : src.sea | 0, 0, 2); m.hour = clamp(src.hour | 0, 0, 3);
       if (src.pads && typeof src.pads === 'object') m.pads = src.pads;
       for (const u of UPG) m.up[u.k] = Math.max(0, Math.min(u.cost.length, (src.up && src.up[u.k]) | 0));
     }
@@ -118,13 +125,13 @@
       } catch (e) { /* sound is optional */ }
     },
     // The signal officer speaks if the computer has a Spanish voice of its own; no text ever leaves the browser.
-    say(text) {
+    say(text, who) {
       if (!this.ready() || !window.speechSynthesis) return;
       try {
         if (!this.voice) this.voice = speechSynthesis.getVoices().find(v => /^es/i.test(v.lang) && v.localService) || null;
         if (!this.voice) return;
         const u = new SpeechSynthesisUtterance(text.replace(/[¡!]/g, ''));
-        u.voice = this.voice; u.lang = this.voice.lang; u.rate = 1.35; u.pitch = 0.85; u.volume = 1;
+        u.voice = this.voice; u.lang = this.voice.lang; u.rate = (who && who.rate) || 1.35; u.pitch = (who && who.pitch) || 0.85; u.volume = 1;
         speechSynthesis.cancel(); speechSynthesis.speak(u);
       } catch (e) { /* a nicety */ }
     },
@@ -160,6 +167,7 @@
     if (k === 'zoom') { ui.zoom = !ui.zoom; return; }
     if (k === 'view') { ui.outside = ((ui.outside | 0) + 1) % 4; look.yaw = look.pitch = 0; chase.spot = null; toast('CÁMARA: ' + ['CABINA', 'PERSECUCIÓN', 'PASADA', 'CUBIERTA'][ui.outside]); return; }
     if (k === 'mouse') { toggleMouse(); return; }
+    if (k === 'tow' && state.mode === 'free' && state.plane.state === 'fly' && !state.plane.wow) { freeStart(); return; }      // in the air, R starts the free flight again
     if (k === 'labels') { ui.labels = !ui.labels; toast(ui.labels ? 'ETIQUETAS A LA VISTA' : 'ETIQUETAS OCULTAS'); return; }
     if (k === 'auto') { autoLand(); return; }
     if (k === 'gun' || k === 'rockets' || k === 'bombs') latch.weapon = { gun: 0, rockets: 1, bombs: 2 }[k];

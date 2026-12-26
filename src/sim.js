@@ -79,6 +79,7 @@ const Sim = (() => {
   const CAT = { s: 214, w: 9, end: 308 };              // catapult one: shuttle at rest, track, end of the 94 m stroke
   const LENS = { l: 140, c: -26, h: 1.65 };            // the landing light on the port edge
   const PARKED = [[58, 25.5, -0.9], [73, 28, -0.9], [88, 29, -0.9], [176, 29, -1.1], [192, 28, -1.1], [262, -13, 0.5], [278, -12, 0.5]];
+  const SALUTE = 1.6;                                  // seconds from the pilot's salute to the shot
   const SHIP_V = 11.8, WIND = 3.1;                     // the ship makes 23 kt into 6 kt of wind
   const SINK_MAX = 7.6;                                // the gear is built for about 25 ft/s
   const RUNOUT = 96;                                   // metres from picking up a wire to stopping
@@ -278,7 +279,7 @@ const Sim = (() => {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [0, 1, 0], u: [0, 0, 1], wp: 0, wq: 0, wr: 0,
       de: 0, da: 0, dr: 0, lever: 0, n: 0, ab: 0, sp: 0, sr: 0, sy: 0,
       gear: true, gearPos: 1, flap: 1, flapWay: -1, flapPos: MODE_FLAP[1], hook: false, hookPos: 0, brakePos: 0, trim: ONSPEED, assist: 0,
-      hold: null, speedHold: 0, dump: false, trigger: false,
+      hold: null, speedHold: 0, dump: false, trigger: false, go: 0,
       fuel: P.fuel, rockets: P.rockets, bombs: P.bombs, rounds: P.rounds, hp: P.hp, weapon: 1, gunT: 0, relT: 0,
       over: [false, false, false], wow: false, wire: 0, wireV: 0, wireX: 0, hookL: -1e9, ds: 0, dw: 0, dv: 0, contactT: 0,
       strain: 0, out: 0, low: false, fast: false,
@@ -729,7 +730,13 @@ const Sim = (() => {
       if (inp.salute) {
         if (!p.ready) st.events.push({ type: 'notyet' });
         else if (p.n < 0.93) st.events.push({ type: 'lowpower' });
-        else { p.state = 'stroke'; p.dv = 0; st.events.push({ type: 'launch', flap: p.flap }); }
+        else if (!(p.go > 0)) { p.go = SALUTE; st.events.push({ type: 'salute' }); }
+      }
+      // the catapult officer returns the salute, touches the deck and points down the track: only then does the shuttle go
+      if (p.go > 0) {
+        p.go -= dt;
+        if (p.n < 0.9) { p.go = 0; st.events.push({ type: 'lowpower' }); }
+        else if (p.go <= 0) { p.go = 0; p.state = 'stroke'; p.dv = 0; st.events.push({ type: 'launch', flap: p.flap }); }
       }
       ride(st); refresh(st, p, 0);
       return;
@@ -1164,7 +1171,7 @@ const Sim = (() => {
   }
 
   return {
-    G, DEG, KT, FT, NM, DECK, ANGLE, LAND, ISLAND, WIRES, AIM, SLOPE, CAT, LENS, PARKED, SHIP_V, WIND, AF, REST, ONSPEED, MIL, GEAR_KT, SINK_MAX, RUNOUT, FLAK_RANGE, NAMES, WEAPONS, NO_INPUT, MODE_FLAP,
+    G, DEG, KT, FT, NM, DECK, ANGLE, LAND, ISLAND, WIRES, AIM, SLOPE, CAT, LENS, PARKED, SHIP_V, WIND, AF, REST, ONSPEED, MIL, GEAR_KT, SINK_MAX, RUNOUT, SALUTE, FLAK_RANGE, NAMES, WEAPONS, NO_INPUT, MODE_FLAP,
     clamp, wrap, dot, cross, unit, lut, basis, euler, bodyPoint, camera, toCam, project, stick, tilt, params, atmosphere, calibrated, aero, thrustAt, massOf, storeDrag, onSpeed, landingLaw,
     swell, deckHeight, onDeck, shipFrame, shipPoint, toLand, fromLand, landFrame, landPoint, windAt, approach, impact, newState, place, onCatapult, step, autopilot, waveOf, gradePass, neutralG
   };

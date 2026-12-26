@@ -8,7 +8,7 @@ El avión se mueve por las fuerzas que recibe: pesa, tarda en responder, pierde 
 
 - **Misión.** Oleadas de barcos rivales, bombarderos contra el tuyo y una caja para mejorar el avión en el hangar.
 - **Escuela de apontaje.** Empiezas en la senda, a una milla del barco, y repites la pasada las veces que quieras. También puede empezar en el circuito completo.
-- **Vuelo libre.** El avión, el barco y nada más.
+- **Vuelo libre.** El avión, el barco y nada más. Eliges dónde empiezas (en la catapulta, en el aire a cinco millas o ya en final), el estado del mar y la hora del día. En el aire, `R` te devuelve al punto de salida.
 
 La versión anterior, de corte arcade, está en `arcade.html`. Las dos comparten la caja y las mejoras. Si juegas a la antigua, los ajustes nuevos (ayuda, palanca y joystick) vuelven a su valor inicial.
 
@@ -51,7 +51,7 @@ El botón «Inclinación», en la portada y en la pausa, o «Inclinar», junto a
 
 ## Una salida completa
 
-1. **Catapulta.** Flaps en medio, motor al tope y `Intro`. Ya en el aire, tren y flaps arriba.
+1. **Catapulta.** Flaps en medio, motor al tope y `Intro` para saludar. La oficial de catapulta te devuelve el saludo, toca la cubierta y señala a proa: entonces sales. Ya en el aire, tren y flaps arriba.
 2. **Ataque.** El aro del visor marca dónde caerá la bomba o el cohete si lo sueltas en ese instante. El barco rival dispara a partir de unos cuatro kilómetros.
 3. **Vuelta.** A tres millas por popa, baja de 250 nudos: tren, dos toques de flaps y gancho.
 4. **Senda.** La palanca fija el ángulo de ataque, 8,1 grados, y el motor manda en la altura. La bola ámbar entre las luces verdes indica que vas en la senda. Las turbinas tardan, así que hay que adelantarse.
@@ -68,10 +68,21 @@ De entrada el gas va solo. `T` elige entre apontar a mano, con gas automático, 
 
 Si un día no te apetece apontar, `Y` o el interruptor «AUTO» de la cabina lo hacen por ti: el avión vuelve al barco, baja por la senda, engancha y rueda hasta la catapulta. Cualquier mando te lo devuelve.
 
+## A bordo
+
+La cubierta tiene su gente, con el color de jersey de cada oficio, y cuatro voces por radio. Todos son inventados.
+
+- **Torre**: capitán de fragata Andrés Quiroga, «Jefe». Manda en la cubierta de vuelo.
+- **Catapulta**: alférez de navío Marta Ibarra, «Chispa». De amarillo, delante y a tu derecha.
+- **Señales**: teniente de navío Íñigo Salcedo, «Pala». En su plataforma de popa, te habla en la senda y pone nota.
+- **Control**: brigada Lucía Ferrer. Te recoge a una milla y vigila tu combustible.
+
+Si el ordenador tiene una voz en español, la radio se oye además de leerse.
+
 ## Lo que viene
 
-- Un modo libre para practicar despegues y apontajes, y un modo historia con misiones.
-- Personajes: oficial de señales, jefe de cubierta y compañeros de escuadrilla.
+- Un modo historia con misiones encadenadas.
+- Compañeros de escuadrilla en el aire y más vida en cubierta.
 - La vida a bordo, cantina incluida.
 
 ## Qué simula

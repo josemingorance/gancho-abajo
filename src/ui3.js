@@ -165,6 +165,8 @@
     for (const id of ['b-invert', 'b-invert2']) $(id).textContent = meta.flip ? 'Palanca: ↑ sube el morro' : 'Palanca: ↓ sube el morro';
     for (const id of ['b-aid', 'b-aid2']) $(id).textContent = AID[meta.assist];
     $('b-from').textContent = meta.from === 'pattern' ? 'Escuela: circuito entero' : 'Escuela: desde la senda';
+    $('b-free-from').textContent = { cat: 'Libre: desde la catapulta', air: 'Libre: en el aire, a 5 millas', final: 'Libre: en final' }[meta.free];
+    $('b-sea').textContent = 'Mar: ' + ['en calma', 'marejada', 'gruesa'][meta.sea]; $('b-hour').textContent = 'Hora: ' + ['mediodía', 'media tarde', 'tarde', 'atardecer'][meta.hour];
     $('b-auto').textContent = ui.auto ? 'Recuperar el avión' : 'Que vuele el piloto automático';
   }
   function showCards() {
@@ -200,16 +202,26 @@
   }
   const HELLO = {
     play: () => view.touch ? 'En catapulta. Motor al tope y saluda' : 'En catapulta. W: motor al tope · Intro: saluda',
-    free: () => view.touch ? 'Sin rival. Motor al tope y saluda' : 'Sin rival. W: motor al tope · Intro: saluda',
+    free: () => meta.free === 'air' ? 'Vuelo libre: en el aire, a 5 millas por popa. R vuelve a empezar' : meta.free === 'final' ? 'Vuelo libre: en final, a una milla. R vuelve a empezar' : view.touch ? 'Vuelo libre. Motor al tope y saluda' : 'Vuelo libre. W: motor al tope · Intro: saluda',
     school: () => (meta.from === 'pattern' ? 'De través al barco, viento en cola' : 'En la senda, a una milla') + (view.touch ? '. Repetir empieza otra pasada' : '. R empieza otra pasada')
   };
   function begin(mode) {
     Snd.wake(); resetBoard();
-    state = Sim.newState(meta.up, mode, seed(), { assist: meta.assist, start: meta.from });
+    state = Sim.newState(meta.up, mode, seed(), Object.assign({ assist: meta.assist, start: meta.from }, mode === 'play' ? {} : { sea: SEAS[meta.sea] }));
+    fx.salT = undefined; fx.lostFree = false; fx.lsoOn = false; radioQ.length = 0;
+    if (mode === 'free') freeStart(true);
     ui.mode = 'play'; ui.lastPlay = mode; ui.paused = false; ui.assisted = false; centreTilt();
     updateDom(); showCards(); focusView();              // gauges first, so the visor is laid out under the finished header
     banner(HELLO[mode](), false, true);
     Snd.ding();
+  }
+  // Free flight starts where the pilot chose: on the catapult, five miles astern at 1,500 feet, or a mile out on the glide path.
+  function freeStart(first) {
+    if (meta.free === 'air') Sim.place(state, { landing: false, l: -5 * NM, c: 0, z: 460, v: 128, gamma: 0, hdg: state.own.hdg - Sim.ANGLE });
+    else if (meta.free === 'final') Sim.place(state, { l: -2300, c: 0, assist: meta.assist });
+    else if (!first) { Sim.onCatapult(state, Sim.params(state.up, state.mode), 0); state.ap = { phase: 'start', t: 0, i: 0 }; }
+    prev = null; ui.land = false; fx.salT = undefined;
+    if (!first) banner(HELLO.free(), false, true);
   }
   function endShift() {
     freeMouse(); ui.mode = 'over'; ui.paused = false; ui.auto = false;
@@ -338,6 +350,9 @@
     meta.assist = (meta.assist + 1) % 3; saveMeta(); paintOptions();
     if (ui.mode === 'play') { state.assist = meta.assist; const p = state.plane; if (p.state === 'fly' && Sim.landingLaw(p)) p.assist = meta.assist; }
   });
+  $('b-free-from').addEventListener('click', () => { meta.free = { cat: 'air', air: 'final', final: 'cat' }[meta.free]; saveMeta(); paintOptions(); });
+  $('b-sea').addEventListener('click', () => { meta.sea = (meta.sea + 1) % 3; saveMeta(); paintOptions(); });
+  $('b-hour').addEventListener('click', () => { meta.hour = (meta.hour + 1) % 4; saveMeta(); paintOptions(); });
   $('b-from').addEventListener('click', () => { meta.from = meta.from === 'pattern' ? 'final' : 'pattern'; saveMeta(); paintOptions(); });
   for (const id of ['b-tilt', 'b-tilt2']) $(id).addEventListener('click', toggleTilt);
   $('b-centre').addEventListener('click', () => { if (tilt.on) { centreTilt(); banner('Palanca centrada en esta postura'); } else toggleTilt(); });

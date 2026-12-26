@@ -421,7 +421,7 @@ kbd {
   <div class="card title" id="card-title" tabindex="-1">
     <p class="kicker">Simulador de caza embarcado</p>
     <h1>Gancho abajo</h1>
-    <p>Sales por la catapulta, atacas al portaaviones rival y vuelves a engancharte a tu cubierta. El avión pesa, tarda y se cae como uno de verdad.</p>
+    <p>Sales por la catapulta, atacas al portaaviones rival y vuelves a engancharte a tu cubierta. El avión pesa, tarda y se cae como uno de verdad. En vuelo libre practicas lo que quieras, con el mar y la hora que elijas.</p>
     <p class="warn" id="no-gl" hidden>Este navegador no ofrece gráficos 3D (WebGL) y sin ellos no hay simulador. Prueba con otro navegador o activa la aceleración gráfica.</p>
     <div class="row">
       <button class="btn primary" id="b-start" type="button">Misión</button>
@@ -451,6 +451,11 @@ kbd {
       <button class="btn phone" id="b-tilt" type="button">Inclinación: no</button>
       <button class="btn" id="b-title-help" type="button">Mandos</button>
       <button class="btn" id="b-title-shop" type="button">Hangar</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-free-from" type="button">Libre: desde la catapulta</button>
+      <button class="btn" id="b-sea" type="button">Mar: marejada</button>
+      <button class="btn" id="b-hour" type="button">Hora: mediodía</button>
     </div>
     <p class="opt phone" id="tilt-note">También puedes pilotar inclinando el teléfono: actívalo con «Inclinación» y sujétalo como te sea cómodo, que esa postura será el centro.</p>
     <p class="foot" id="title-foot"></p>
@@ -625,6 +630,16 @@ kbd {
       </ol>
     </section>
     <section>
+      <h3>A bordo</h3>
+      <dl class="binds">
+        <dt><b>Torre</b></dt><dd>Capitán de fragata Andrés Quiroga, «Jefe». Manda en la cubierta de vuelo y te da la bienvenida a bordo</dd>
+        <dt><b>Catapulta</b></dt><dd>Alférez de navío Marta Ibarra, «Chispa». De amarillo, delante y a tu derecha: te devuelve el saludo, toca la cubierta y señala a proa. Entonces sales</dd>
+        <dt><b>Señales</b></dt><dd>Teniente de navío Íñigo Salcedo, «Pala». En su plataforma de popa, a babor: te habla en la senda y pone nota a cada pasada</dd>
+        <dt><b>Control</b></dt><dd>Brigada Lucía Ferrer. Te recoge a una milla y vigila tu combustible</dd>
+        <dt><b>Cubierta</b></dt><dd>Amarillo dirige los aviones, verde es catapultas y cables, blanco seguridad, rojo armamento, morado combustible, azul calzos y marrón jefes de avión</dd>
+      </dl>
+    </section>
+    <section>
       <h3>Joystick o mando</h3>
       <div id="pad-map"></div>
     </section>
@@ -713,6 +728,7 @@ const Sim = (() => {
   const CAT = { s: 214, w: 9, end: 308 };              // catapult one: shuttle at rest, track, end of the 94 m stroke
   const LENS = { l: 140, c: -26, h: 1.65 };            // the landing light on the port edge
   const PARKED = [[58, 25.5, -0.9], [73, 28, -0.9], [88, 29, -0.9], [176, 29, -1.1], [192, 28, -1.1], [262, -13, 0.5], [278, -12, 0.5]];
+  const SALUTE = 1.6;                                  // seconds from the pilot's salute to the shot
   const SHIP_V = 11.8, WIND = 3.1;                     // the ship makes 23 kt into 6 kt of wind
   const SINK_MAX = 7.6;                                // the gear is built for about 25 ft/s
   const RUNOUT = 96;                                   // metres from picking up a wire to stopping
@@ -912,7 +928,7 @@ const Sim = (() => {
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, f: [0, 1, 0], u: [0, 0, 1], wp: 0, wq: 0, wr: 0,
       de: 0, da: 0, dr: 0, lever: 0, n: 0, ab: 0, sp: 0, sr: 0, sy: 0,
       gear: true, gearPos: 1, flap: 1, flapWay: -1, flapPos: MODE_FLAP[1], hook: false, hookPos: 0, brakePos: 0, trim: ONSPEED, assist: 0,
-      hold: null, speedHold: 0, dump: false, trigger: false,
+      hold: null, speedHold: 0, dump: false, trigger: false, go: 0,
       fuel: P.fuel, rockets: P.rockets, bombs: P.bombs, rounds: P.rounds, hp: P.hp, weapon: 1, gunT: 0, relT: 0,
       over: [false, false, false], wow: false, wire: 0, wireV: 0, wireX: 0, hookL: -1e9, ds: 0, dw: 0, dv: 0, contactT: 0,
       strain: 0, out: 0, low: false, fast: false,
@@ -1363,7 +1379,13 @@ const Sim = (() => {
       if (inp.salute) {
         if (!p.ready) st.events.push({ type: 'notyet' });
         else if (p.n < 0.93) st.events.push({ type: 'lowpower' });
-        else { p.state = 'stroke'; p.dv = 0; st.events.push({ type: 'launch', flap: p.flap }); }
+        else if (!(p.go > 0)) { p.go = SALUTE; st.events.push({ type: 'salute' }); }
+      }
+      // the catapult officer returns the salute, touches the deck and points down the track: only then does the shuttle go
+      if (p.go > 0) {
+        p.go -= dt;
+        if (p.n < 0.9) { p.go = 0; st.events.push({ type: 'lowpower' }); }
+        else if (p.go <= 0) { p.go = 0; p.state = 'stroke'; p.dv = 0; st.events.push({ type: 'launch', flap: p.flap }); }
       }
       ride(st); refresh(st, p, 0);
       return;
@@ -1798,7 +1820,7 @@ const Sim = (() => {
   }
 
   return {
-    G, DEG, KT, FT, NM, DECK, ANGLE, LAND, ISLAND, WIRES, AIM, SLOPE, CAT, LENS, PARKED, SHIP_V, WIND, AF, REST, ONSPEED, MIL, GEAR_KT, SINK_MAX, RUNOUT, FLAK_RANGE, NAMES, WEAPONS, NO_INPUT, MODE_FLAP,
+    G, DEG, KT, FT, NM, DECK, ANGLE, LAND, ISLAND, WIRES, AIM, SLOPE, CAT, LENS, PARKED, SHIP_V, WIND, AF, REST, ONSPEED, MIL, GEAR_KT, SINK_MAX, RUNOUT, SALUTE, FLAK_RANGE, NAMES, WEAPONS, NO_INPUT, MODE_FLAP,
     clamp, wrap, dot, cross, unit, lut, basis, euler, bodyPoint, camera, toCam, project, stick, tilt, params, atmosphere, calibrated, aero, thrustAt, massOf, storeDrag, onSpeed, landingLaw,
     swell, deckHeight, onDeck, shipFrame, shipPoint, toLand, fromLand, landFrame, landPoint, windAt, approach, impact, newState, place, onCatapult, step, autopilot, waveOf, gradePass, neutralG
   };
@@ -2143,14 +2165,43 @@ void main() {
     for (const q of PARKED) { const c = Math.cos(q[2]), s = Math.sin(q[2]); m.map = b => [q[0] + b[0] * c - b[1] * s, q[1] + b[0] * s + b[1] * c, z + REST + b[2]]; fighter(m, L.jets, { fold: true, gear: true }); }
     m.map = null;
     if (!own) return;
-    // the light on the port edge, the signal officer's platform, and people in coloured jerseys
+    // the light on the port edge and the signal officers' platform, a step below the deck
     const at = fromLand(LENS.l, LENS.c), box = (s, w, a, b, c0, c1, col) => m.box(s - a, s + a, w - b, w + b, c0, c1, col);
     box(at.s, at.w, 0.3, 2.6, z + 1.35, z + 1.55, [0.12, 0.13, 0.13]); box(at.s, at.w, 0.35, 0.35, z, z + 2.9, [0.12, 0.13, 0.13]);
     const lso = fromLand(38, -21); box(lso.s, lso.w, 3, 1.6, z - 1.2, z - 0.9, [0.2, 0.2, 0.2]);
-    const crew = [[CAT.s + 7, CAT.w + 9.5, [0.80, 0.68, 0.12]], [CAT.s - 6, CAT.w + 9, [0.20, 0.48, 0.24]], [CAT.s - 9, CAT.w - 9, [0.20, 0.48, 0.24]], [CAT.s + 26, CAT.w + 11, [0.82, 0.82, 0.78]], [CAT.s - 18, CAT.w + 11, [0.70, 0.18, 0.14]], [lso.s, lso.w, [0.82, 0.82, 0.78], -0.9], [lso.s + 1.6, lso.w + 0.5, [0.82, 0.82, 0.78], -0.9], [158, 24, [0.24, 0.32, 0.62]], [100, 22, [0.45, 0.30, 0.18]], [186, 24, [0.24, 0.32, 0.62]]];
-    for (const [s, w, col, dz] of crew) { const b = z + (dz || 0); box(s, w, 0.13, 0.2, b, b + 0.85, [0.14, 0.15, 0.2]); box(s, w, 0.15, 0.27, b + 0.85, b + 1.45, col); box(s, w, 0.13, 0.13, b + 1.48, b + 1.78, col); }
   }
   // The plate that rises behind the plane on the catapult.
+  // ----- the people on deck, in deck coordinates. A figure is built standing at the origin facing the bow, then posed and put in its place -----
+  const JERSEY = { yellow: [0.92, 0.76, 0.12], green: [0.15, 0.50, 0.25], white: [0.90, 0.90, 0.87], red: [0.76, 0.15, 0.11], purple: [0.46, 0.25, 0.62], blue: [0.15, 0.30, 0.64], brown: [0.44, 0.29, 0.18] };
+  function person(m, s, w, face, col, pose) {
+    const o = pose || {}, lean = o.lean || 0, hip = o.kneel ? 0.46 : 0.88, navy = [0.12, 0.14, 0.19], skin = [0.70, 0.53, 0.40], dark = [0.06, 0.06, 0.07];
+    const cf = Math.cos(face), sf = Math.sin(face), put = q => [s + q[0] * cf - q[1] * sf, w + q[0] * sf + q[1] * cf, DECK.z + (o.dz || 0) + q[2]];
+    const bend = q => { const z = q[2] - hip, c = Math.cos(lean), n = Math.sin(lean); return [q[0] * c + z * n, q[1], hip + z * c - q[0] * n]; };       // above the hips the body leans forward
+    const box = (x0, x1, y0, y1, za, zb, c, f) => { m.map = q => put(f ? f(q) : q); m.box(x0, x1, y0, y1, za, zb, c); };
+    for (const y of [-0.17, 0.05]) box(-0.09, 0.09, y, y + 0.12, 0, hip, navy);
+    box(-0.12, 0.12, -0.21, 0.21, hip, hip + 0.60, col, bend);
+    box(-0.128, 0.128, -0.218, 0.218, hip + 0.20, hip + 0.50, col.map(v => v * 0.72), bend);                 // float coat
+    box(-0.09, 0.10, -0.09, 0.09, hip + 0.63, hip + 0.86, skin, bend);
+    box(-0.105, 0.105, -0.105, 0.105, hip + 0.76, hip + 0.90, col, bend);                                    // cranial
+    box(0.09, 0.115, -0.09, 0.09, hip + 0.71, hip + 0.77, dark, bend);                                       // goggles
+    for (const [y, a] of [[-0.27, o.armL || 0], [0.27, o.armR || 0]]) {
+      // an arm at 0 hangs, at a quarter turn points ahead, at half a turn points straight up
+      const sh = hip + 0.56, arm = q => { const z = q[2] - sh, c = Math.cos(a), n = Math.sin(a); return bend([q[0] * c - z * n, q[1], sh + z * c + q[0] * n]); };
+      box(-0.05, 0.05, y - 0.05, y + 0.05, -0.52 + sh, sh, col, arm); box(-0.045, 0.045, y - 0.045, y + 0.045, sh - 0.62, sh - 0.52, skin, arm);
+    }
+    m.map = null;
+  }
+  // Who stands where when the deck is working: checkers by the catapult, the signal officers on their platform, a director and the hands by the island.
+  const SHOOTER = [CAT.s + 20, CAT.w + 8], AFT = Math.PI - ANGLE;
+  function crew(m) {
+    const J = JERSEY, at = (l, c) => { const q = Sim.fromLand(l, c); return [q.s, q.w]; };
+    person(m, CAT.s + 3, CAT.w + 9, -Math.PI / 2, J.green, { kneel: true, armR: 2.7 }); person(m, CAT.s + 3, CAT.w - 9, Math.PI / 2, J.white, { kneel: true });
+    const [ls, lw] = at(38, -21); person(m, ls - 1.6, lw - 0.3, AFT, J.white, { armR: 2.3, dz: -0.9 }); person(m, ls + 0.2, lw + 0.5, AFT, J.white, { dz: -0.9 }); person(m, ls + 1.9, lw - 0.2, AFT + 0.3, J.yellow, { dz: -0.9 });
+    person(m, CAT.s - 36, CAT.w + 9, Math.PI * 0.85, J.yellow, { armL: 2.9, armR: 2.9 });
+    [[112, 25.3, J.brown], [118, 25, J.blue], [124, 25.6, J.yellow], [131, 25, J.red], [138, 25.4, J.purple], [143, 25.1, J.green]].forEach(([s, w, c], i) => person(m, s, w, -Math.PI / 2 + (i % 3 - 1) * 0.4, c, i === 2 ? { armR: 1.5 } : null));
+  }
+  // The catapult officer, in the few sharp poses of the launch: waiting, winding the engines up, returning the salute, touching the deck, pointing down the track.
+  const SHOOT = [[-2.65, {}], [-2.65, { armR: 3.0 }], [-2.65, { armR: 2.55 }], [-2.65, { armR: 2.3, armL: 0.15 }], [0.2, { kneel: true, lean: 0.95, armR: 0.35 }], [0.2, { kneel: true, lean: 0.45, armR: 1.25 }]];
   function deflector(m) { m.quad([CAT.s - 26, CAT.w - 6, DECK.z], [CAT.s - 26, CAT.w + 6, DECK.z], [CAT.s - 22.8, CAT.w + 6, DECK.z + 3.6], [CAT.s - 22.8, CAT.w - 6, DECK.z + 3.6], [0.36, 0.38, 0.38]); }
 
   // ----- the cockpit, in metres from the pilot's eye: forward, right, up -----
@@ -2231,7 +2282,7 @@ void main() {
     T.noise = texture(seaTile(), { repeat: true }); T.own = texture(deckPaint(LOOKS.own)); T.foe = texture(deckPaint(LOOKS.foe));
     T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
     const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
-    build('own', m => carrier(m, LOOKS.own, true)); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
+    build('own', m => carrier(m, LOOKS.own, true)); build('crew', crew); SHOOT.forEach(([face, pose], i) => build('shooter' + i, m => person(m, SHOOTER[0], SHOOTER[1], face, JERSEY.yellow, pose))); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
     build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
     for (const k in PARTS) { if (PARTS[k].length > 1) { build(k + 'L', m => PARTS[k](m, -1)); build(k + 'R', m => PARTS[k](m, 1)); } else build(k, PARTS[k]); }
     build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh); for (const s of SWITCHES) build('sw_' + s.k, m => switchMesh(m, s));
@@ -2321,6 +2372,7 @@ void main() {
     gl.uniform1i(v.uN, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.noise); gl.activeTexture(gl.TEXTURE0);
     const own = shipMatrix(sc.own, sc.sw, cam, 0);
     drawMesh(M.own, own, T.own); if (sc.jbd) drawMesh(M.jbd, own);
+    drawMesh(M.crew, own); drawMesh(M['shooter' + (sc.shooter | 0)], own);
     if (sc.foe) drawMesh(M.foe, shipMatrix(sc.foe, null, cam, sc.foe.sunk ? sc.foe.sinkT * 1.1 : 0), T.foe);
     gl.uniform1f(v.uGloss, 0.25);
     for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }
@@ -2407,13 +2459,19 @@ void main() {
   const POINTS = { 5: 5, 4: 4, 3: 3, 2: 2, 0: 0 };
   const FAULT = { alto: 'alto', bajo: 'bajo', derecha: 'a la derecha', izquierda: 'a la izquierda', lento: 'lento', rapido: 'rápido', fuera: 'orden de frustrar', inicio: 'al inicio', medio: 'a media pasada', cerca: 'cerca', rampa: 'en la rampa' };
   const LSO = { balon: 'Bola. Recibido', motor: '¡Motor!', alto: 'Vas alto', izquierda: 'Ven a la izquierda', derecha: 'Ven a la derecha', lento: 'Vas lento', rapido: 'Vas rápido', gancho: '¡Gancho! ¡Gancho!', fuera: '¡Al aire! ¡Al aire!' };
+  // The people on the radio. All of them are made up.
+  const CAST = {
+    lso: { tag: 'SEÑALES «PALA»', pitch: 0.85, rate: 1.35 }, cat: { tag: 'CATAPULTA «CHISPA»', pitch: 1.25, rate: 1.25 },
+    boss: { tag: 'TORRE «JEFE»', pitch: 0.6, rate: 1.15 }, ctl: { tag: 'CONTROL', pitch: 1.1, rate: 1.2 }
+  };
+  const ME = 'Tres-cero-uno', SEAS = [0.05, 0.3, 0.7];
   const FLAPS = ['ARRIBA', 'MEDIO', 'TODO'], ASSIST = ['MANUAL', 'GAS AUTO', 'SENDA'], ARMS = ['CAÑÓN', 'COHETES', 'BOMBAS'];
   const fmt = n => Math.round(n).toLocaleString('es-ES'), dec = (n, d) => n.toFixed(d).replace('.', ',');
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ----- saved progress (one browser, a convenience) -----
   const KEY = 'gancho-abajo-v1';
-  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 1, rev: 2, from: 'final', pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
+  const blankMeta = () => ({ money: 0, best: 0, sound: true, invert: false, flip: false, assist: 1, rev: 2, from: 'final', free: 'cat', sea: 1, hour: 0, pads: {}, up: { motor: 0, cohetes: 0, blindaje: 0, deposito: 0, gancho: 0, aa: 0 } });
   let meta = blankMeta();
   function loadMeta(hot) {
     const m = blankMeta();
@@ -2423,6 +2481,7 @@ void main() {
       m.money = Math.max(0, +src.money || 0); m.best = Math.max(0, +src.best || 0);
       m.sound = src.sound !== false; m.invert = src.invert === true; m.flip = src.flip === true;
       m.assist = (src.rev | 0) >= 2 ? clamp(src.assist | 0, 0, 2) : 1;      // the automatic throttle became the starting choice m.from = src.from === 'pattern' ? 'pattern' : 'final';
+      m.free = ['cat', 'air', 'final'].includes(src.free) ? src.free : 'cat'; m.sea = clamp(src.sea === undefined ? 1 : src.sea | 0, 0, 2); m.hour = clamp(src.hour | 0, 0, 3);
       if (src.pads && typeof src.pads === 'object') m.pads = src.pads;
       for (const u of UPG) m.up[u.k] = Math.max(0, Math.min(u.cost.length, (src.up && src.up[u.k]) | 0));
     }
@@ -2486,13 +2545,13 @@ void main() {
       } catch (e) { /* sound is optional */ }
     },
     // The signal officer speaks if the computer has a Spanish voice of its own; no text ever leaves the browser.
-    say(text) {
+    say(text, who) {
       if (!this.ready() || !window.speechSynthesis) return;
       try {
         if (!this.voice) this.voice = speechSynthesis.getVoices().find(v => /^es/i.test(v.lang) && v.localService) || null;
         if (!this.voice) return;
         const u = new SpeechSynthesisUtterance(text.replace(/[¡!]/g, ''));
-        u.voice = this.voice; u.lang = this.voice.lang; u.rate = 1.35; u.pitch = 0.85; u.volume = 1;
+        u.voice = this.voice; u.lang = this.voice.lang; u.rate = (who && who.rate) || 1.35; u.pitch = (who && who.pitch) || 0.85; u.volume = 1;
         speechSynthesis.cancel(); speechSynthesis.speak(u);
       } catch (e) { /* a nicety */ }
     },
@@ -2528,6 +2587,7 @@ void main() {
     if (k === 'zoom') { ui.zoom = !ui.zoom; return; }
     if (k === 'view') { ui.outside = ((ui.outside | 0) + 1) % 4; look.yaw = look.pitch = 0; chase.spot = null; toast('CÁMARA: ' + ['CABINA', 'PERSECUCIÓN', 'PASADA', 'CUBIERTA'][ui.outside]); return; }
     if (k === 'mouse') { toggleMouse(); return; }
+    if (k === 'tow' && state.mode === 'free' && state.plane.state === 'fly' && !state.plane.wow) { freeStart(); return; }      // in the air, R starts the free flight again
     if (k === 'labels') { ui.labels = !ui.labels; toast(ui.labels ? 'ETIQUETAS A LA VISTA' : 'ETIQUETAS OCULTAS'); return; }
     if (k === 'auto') { autoLand(); return; }
     if (k === 'gun' || k === 'rockets' || k === 'bombs') latch.weapon = { gun: 0, rockets: 1, bombs: 2 }[k];
@@ -3014,10 +3074,10 @@ void main() {
 
   // One line of plain advice, only when there is something to do about it.
   function drawPrompt(p, a, y, now) {
-    if (ui.land) { const s = 'APONTAJE AUTOMÁTICO: ' + ({ home: 'VUELTA AL BARCO', final: 'EN LA SENDA', around: 'OTRA VUELTA', taxi: 'RODANDO A LA CATAPULTA' }[state.ap.phase] || 'EN MARCHA') + ' · CUALQUIER MANDO LO QUITA', size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', '#7dffa8'); y = -99; }
+    if (ui.land) { const s = 'APONTAJE AUTOMÁTICO: ' + ({ home: 'VUELTA AL BARCO', final: 'EN LA SENDA', around: 'OTRA VUELTA', taxi: 'RODANDO A LA CATAPULTA' }[state.ap.phase] || 'EN MARCHA') + ' · CUALQUIER MANDO LO QUITA', size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20); ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', '#7dffa8'); }
     let s = '', bad = false; const key = view.touch ? { h: '', g: '', f: '' } : { h: 'H ', g: 'G ', f: 'F ' }, play = ui.mode === 'play', kt = p.kcas / KT;
     const flying = p.state === 'fly' && !p.wow, rel = Math.hypot(p.vx - Math.sin(state.own.hdg) * state.own.v, p.vy - Math.cos(state.own.hdg) * state.own.v);
-    if (p.state === 'cat') s = !p.ready ? 'EN CATAPULTA · REPOSTANDO Y REARMANDO' : p.n < 0.93 ? (view.touch ? 'SUBE EL MOTOR AL TOPE' : 'W: MOTOR AL TOPE') : view.touch ? 'PULSA SALUDA Y SALES' : 'INTRO: SALUDA Y SALES';
+    if (p.state === 'cat') s = p.go > 0 ? 'SALUDO DEVUELTO: MANOS FUERA, QUE SALES' : !p.ready ? 'EN CATAPULTA · REPOSTANDO Y REARMANDO' : p.n < 0.93 ? (view.touch ? 'SUBE EL MOTOR AL TOPE' : 'W: MOTOR AL TOPE') : view.touch ? 'PULSA SALUDA Y SALES' : 'INTRO: SALUDA Y SALES';
     else if (p.out > 0) { s = 'SIN VISIÓN POR EXCESO DE G'; bad = true; }
     else if (flying) {
       const vs = -p.vs, pull = vs > 12 && !Sim.landingLaw(p) && p.z < vs * 2.2 + vs * vs / 55 + 25;
@@ -3035,7 +3095,8 @@ void main() {
       }
       else if (!p.wire && rel > 25 && p.hook) { s = 'LARGO: MOTOR A FONDO'; bad = true; }
     }
-    if (fx.call && fx.call.life > 0) { text('SEÑALES: ' + fx.call.text.toUpperCase(), view.w / 2, y - 22, view.w < 620 ? 13 : 15, 'center', fx.call.bad ? '#ff9a88' : C.lamp); }
+    if (ui.land) s = '';
+    if (fx.call && fx.call.life > 0) { text(CAST[fx.call.who || 'lso'].tag + ': ' + fx.call.text.toUpperCase(), view.w / 2, y - 22, view.w < 620 ? 13 : 15, 'center', fx.call.bad ? '#ff9a88' : C.lamp); }
     if (s && (!bad || Math.floor(now / 260) % 3)) {
       const size = view.w < 620 ? 11 : 14; ctx.font = `700 ${size}px ${FONT_M}`; const w = Math.min(view.w - 12, ctx.measureText(s).width + 20);
       ctx.fillStyle = 'rgba(14,16,14,.78)'; ctx.fillRect(view.w / 2 - w / 2, y - size * 0.9, w, size * 1.8); text(s, view.w / 2, y + 1, size, 'center', bad ? '#ff9a88' : C.lamp);
@@ -3136,7 +3197,7 @@ void main() {
     if (view.ok && !Gfx.lost) {
       paintFx(p, own, sw, back);
       if (!ui.outside) { panelT -= dt; if (panelT <= 0) { panelT = 0.11; drawPanel(p); } }
-      Gfx.render({ cam, t: state.t, own, foe, foes, sw, plane: p.state === 'dead' ? null : p, sea: state.sea, wave: state.wave || 1, inside: !ui.outside && p.state !== 'dead', levers: leverAngles(p), head: fx.head || [0, 0, 0], jbd: p.state === 'cat' || p.state === 'stroke' });
+      Gfx.render({ cam, t: state.t, own, foe, foes, sw, plane: p.state === 'dead' ? null : p, sea: state.sea, wave: state.mode === 'play' ? state.wave || 1 : 1 + meta.hour, shooter: shooterPose(p), inside: !ui.outside && p.state !== 'dead', levers: leverAngles(p), head: fx.head || [0, 0, 0], jbd: p.state === 'cat' || p.state === 'stroke' });
     }
     if (cv.width !== view.cw || cv.height !== view.ch) { cv.width = view.cw; cv.height = view.ch; }
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
@@ -3155,6 +3216,29 @@ void main() {
   }
 
   // ----- effects that live for a while -----
+  // ----- the voices of the ship -----
+  const radioQ = [];
+  const radio = (who, text, bad, wait) => radioQ.push({ who, text, bad: !!bad, at: performance.now() + (wait || 0) * 1000 });
+  function chatter(e) {
+    const rival = state.mode === 'play' && state.enemy && !state.enemy.sunk;
+    if (e.type === 'ready') { if (state.mode === 'free' && fx.lostFree) { fx.lostFree = false; if (meta.free !== 'cat') { freeStart(); return; } } radio('cat', ME + ', en tensión. Motor al tope y saluda.', false, 0.4); }
+    else if (e.type === 'salute') { fx.salT = state.t; radio('cat', 'Saludo recibido.'); }
+    else if (e.type === 'airborne') radio('boss', ME + ', en el aire.' + (rival ? ' Buena caza.' : ''), false, 1.2);
+    else if (e.type === 'trap') radio('boss', ME + ' a bordo. Cable ' + e.wire + '.', false, 2.4);
+    else if (e.type === 'bolter') radio('lso', 'Bolter, bolter. Motor a fondo.', true);
+    else if (e.type === 'lowfuel') radio('ctl', ME + ', combustible justo. Vuelve a casa.', true);
+    else if (e.type === 'raid') radio('boss', 'Bombarderos rumbo al barco.', true);
+    else if (e.type === 'sunk') radio('boss', 'Blanco hundido. Buen trabajo. Vuelve a cubierta.', false, 1.5);
+    else if (e.type === 'parked') radio('cat', 'En la catapulta. Te rearmamos.', false, 0.6);
+    else if (e.type === 'lost') { radioQ.length = 0; if (state.mode === 'free') fx.lostFree = true; }
+  }
+  // The catapult officer's pose: winding up while the engines run, then salute, deck and point, in step with the simulation's own wait.
+  function shooterPose(p) {
+    const t = state.t, d = fx.salT === undefined ? -1 : t - fx.salT;
+    if (d >= 0 && d < 3.4) return d < 0.55 ? 3 : d < 1.05 ? 4 : 5;
+    return p.state === 'cat' && p.ready && p.lever > 0.3 ? 1 + (Math.floor(t * 5) % 2) : 0;
+  }
+
   // A flight the scripted pilot has flown any part of is for watching: it pays nothing and sets no record.
   const credit = pay => { if (!ui.assisted && pay) { meta.money += pay; saveMeta(); } };
   const toast = (s, bad) => { fx.toasts.unshift({ text: s, bad: !!bad, life: 2.6 }); if (fx.toasts.length > 4) fx.toasts.pop(); };
@@ -3165,6 +3249,10 @@ void main() {
     fx.puffs = fx.puffs.filter(q => q.life > 0);
     for (const t of fx.toasts) t.life -= dt;
     fx.toasts = fx.toasts.filter(t => t.life > 0); if (fx.call) fx.call.life -= dt;
+    // the radio: one voice at a time, and nothing that has gone stale
+    const nowT = performance.now(); while (radioQ.length && nowT - radioQ[0].at > 7000) radioQ.shift();
+    if ((!fx.call || fx.call.life <= 0) && radioQ.length && nowT >= radioQ[0].at) { const r = radioQ.shift(); fx.call = { who: r.who, text: r.text, bad: r.bad, life: 1.3 + r.text.length * 0.05 }; Snd.say(r.text, CAST[r.who]); }
+    if (state.lso.on && !fx.lsoOn && ui.mode === 'play') radio('ctl', ME + ', a una milla. Canta la bola.'); fx.lsoOn = state.lso.on;
     const p = state.plane; fx.gmax = p.state === 'fly' ? Math.max(fx.gmax, p.nz) : 1;
     // a short blackout hides the moves the game makes for you: to a new plane after a loss, to the catapult when towed
     const dark = p.state === 'dead' ? p.t < 2.2 : fx.tow > 0; fx.tow = Math.max(0, (fx.tow || 0) - dt);
@@ -3199,6 +3287,7 @@ void main() {
       else if (e.type === 'flak') { puff('flash', e.x, e.y, e.z, 8, 0.2, 1, 0); puff('smoke', e.x, e.y, e.z, 10, 5, 3, 9); }
       else if (e.type === 'touch') { const q = Sim.landPoint(state.own, e.l, e.c); puff('smoke', q.x, q.y, DECK.z + 0.5, 1.2, 0.9, 4, 2, p.vx * 0.5, p.vy * 0.5); }
       if (!live) continue;
+      chatter(e);
       if (e.type === 'shoot') { Snd.shot(); fx.shake = Math.max(fx.shake, 0.28); }
       else if (e.type === 'rocket') Snd.rocket(); else if (e.type === 'bomb') Snd.bomb();
       else if (e.type === 'launch') { Snd.launch(); fx.shake = 0.9; } else if (e.type === 'airborne') { Snd.clunk(); if (state.sunk + state.traps === 0) banner('En el aire. ' + (view.touch ? 'Tren arriba y flaps arriba' : 'G: tren arriba · F: flaps arriba')); }
@@ -3220,7 +3309,7 @@ void main() {
       else if (e.type === 'raid') { banner('Bombardero rival rumbo a tu barco', true); Snd.warn(); }
       else if (e.type === 'ownhit') { banner('Han alcanzado al Valdehierro · casco ' + Math.max(0, e.hp) + ' de 6', true); Snd.boom(); }
       else if (e.type === 'wave') { banner('Oleada ' + e.wave + ': localizado el portaaviones ' + e.name + ', a ' + dec(shipFar(p, state.enemy) / NM, 0) + ' millas', false, true); Snd.ding(); }
-      else if (e.type === 'lso') { fx.call = { text: LSO[e.word], bad: ['fuera', 'motor', 'gancho'].includes(e.word), life: 1.9 }; Snd.say(LSO[e.word]); }
+      else if (e.type === 'lso') { fx.call = { who: 'lso', text: LSO[e.word], bad: ['fuera', 'motor', 'gancho'].includes(e.word), life: 1.9 }; Snd.say(LSO[e.word], CAST.lso); }
       else if (e.type === 'touch') { fx.shake = Math.max(fx.shake, clamp(e.sink / 5, 0.3, 1)); Snd.touch(clamp(e.sink / 7, 0, 1)); }
       else if (e.type === 'waveoff') note(1, 'F');
       else if (e.type === 'again') { fx.gmax = 1; fx.call = null; banner('Otra pasada: en la senda, con todo fuera'); }
@@ -3408,6 +3497,8 @@ void main() {
     for (const id of ['b-invert', 'b-invert2']) $(id).textContent = meta.flip ? 'Palanca: ↑ sube el morro' : 'Palanca: ↓ sube el morro';
     for (const id of ['b-aid', 'b-aid2']) $(id).textContent = AID[meta.assist];
     $('b-from').textContent = meta.from === 'pattern' ? 'Escuela: circuito entero' : 'Escuela: desde la senda';
+    $('b-free-from').textContent = { cat: 'Libre: desde la catapulta', air: 'Libre: en el aire, a 5 millas', final: 'Libre: en final' }[meta.free];
+    $('b-sea').textContent = 'Mar: ' + ['en calma', 'marejada', 'gruesa'][meta.sea]; $('b-hour').textContent = 'Hora: ' + ['mediodía', 'media tarde', 'tarde', 'atardecer'][meta.hour];
     $('b-auto').textContent = ui.auto ? 'Recuperar el avión' : 'Que vuele el piloto automático';
   }
   function showCards() {
@@ -3443,16 +3534,26 @@ void main() {
   }
   const HELLO = {
     play: () => view.touch ? 'En catapulta. Motor al tope y saluda' : 'En catapulta. W: motor al tope · Intro: saluda',
-    free: () => view.touch ? 'Sin rival. Motor al tope y saluda' : 'Sin rival. W: motor al tope · Intro: saluda',
+    free: () => meta.free === 'air' ? 'Vuelo libre: en el aire, a 5 millas por popa. R vuelve a empezar' : meta.free === 'final' ? 'Vuelo libre: en final, a una milla. R vuelve a empezar' : view.touch ? 'Vuelo libre. Motor al tope y saluda' : 'Vuelo libre. W: motor al tope · Intro: saluda',
     school: () => (meta.from === 'pattern' ? 'De través al barco, viento en cola' : 'En la senda, a una milla') + (view.touch ? '. Repetir empieza otra pasada' : '. R empieza otra pasada')
   };
   function begin(mode) {
     Snd.wake(); resetBoard();
-    state = Sim.newState(meta.up, mode, seed(), { assist: meta.assist, start: meta.from });
+    state = Sim.newState(meta.up, mode, seed(), Object.assign({ assist: meta.assist, start: meta.from }, mode === 'play' ? {} : { sea: SEAS[meta.sea] }));
+    fx.salT = undefined; fx.lostFree = false; fx.lsoOn = false; radioQ.length = 0;
+    if (mode === 'free') freeStart(true);
     ui.mode = 'play'; ui.lastPlay = mode; ui.paused = false; ui.assisted = false; centreTilt();
     updateDom(); showCards(); focusView();              // gauges first, so the visor is laid out under the finished header
     banner(HELLO[mode](), false, true);
     Snd.ding();
+  }
+  // Free flight starts where the pilot chose: on the catapult, five miles astern at 1,500 feet, or a mile out on the glide path.
+  function freeStart(first) {
+    if (meta.free === 'air') Sim.place(state, { landing: false, l: -5 * NM, c: 0, z: 460, v: 128, gamma: 0, hdg: state.own.hdg - Sim.ANGLE });
+    else if (meta.free === 'final') Sim.place(state, { l: -2300, c: 0, assist: meta.assist });
+    else if (!first) { Sim.onCatapult(state, Sim.params(state.up, state.mode), 0); state.ap = { phase: 'start', t: 0, i: 0 }; }
+    prev = null; ui.land = false; fx.salT = undefined;
+    if (!first) banner(HELLO.free(), false, true);
   }
   function endShift() {
     freeMouse(); ui.mode = 'over'; ui.paused = false; ui.auto = false;
@@ -3581,6 +3682,9 @@ void main() {
     meta.assist = (meta.assist + 1) % 3; saveMeta(); paintOptions();
     if (ui.mode === 'play') { state.assist = meta.assist; const p = state.plane; if (p.state === 'fly' && Sim.landingLaw(p)) p.assist = meta.assist; }
   });
+  $('b-free-from').addEventListener('click', () => { meta.free = { cat: 'air', air: 'final', final: 'cat' }[meta.free]; saveMeta(); paintOptions(); });
+  $('b-sea').addEventListener('click', () => { meta.sea = (meta.sea + 1) % 3; saveMeta(); paintOptions(); });
+  $('b-hour').addEventListener('click', () => { meta.hour = (meta.hour + 1) % 4; saveMeta(); paintOptions(); });
   $('b-from').addEventListener('click', () => { meta.from = meta.from === 'pattern' ? 'final' : 'pattern'; saveMeta(); paintOptions(); });
   for (const id of ['b-tilt', 'b-tilt2']) $(id).addEventListener('click', toggleTilt);
   $('b-centre').addEventListener('click', () => { if (tilt.on) { centreTilt(); banner('Palanca centrada en esta postura'); } else toggleTilt(); });

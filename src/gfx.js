@@ -336,14 +336,43 @@ void main() {
     for (const q of PARKED) { const c = Math.cos(q[2]), s = Math.sin(q[2]); m.map = b => [q[0] + b[0] * c - b[1] * s, q[1] + b[0] * s + b[1] * c, z + REST + b[2]]; fighter(m, L.jets, { fold: true, gear: true }); }
     m.map = null;
     if (!own) return;
-    // the light on the port edge, the signal officer's platform, and people in coloured jerseys
+    // the light on the port edge and the signal officers' platform, a step below the deck
     const at = fromLand(LENS.l, LENS.c), box = (s, w, a, b, c0, c1, col) => m.box(s - a, s + a, w - b, w + b, c0, c1, col);
     box(at.s, at.w, 0.3, 2.6, z + 1.35, z + 1.55, [0.12, 0.13, 0.13]); box(at.s, at.w, 0.35, 0.35, z, z + 2.9, [0.12, 0.13, 0.13]);
     const lso = fromLand(38, -21); box(lso.s, lso.w, 3, 1.6, z - 1.2, z - 0.9, [0.2, 0.2, 0.2]);
-    const crew = [[CAT.s + 7, CAT.w + 9.5, [0.80, 0.68, 0.12]], [CAT.s - 6, CAT.w + 9, [0.20, 0.48, 0.24]], [CAT.s - 9, CAT.w - 9, [0.20, 0.48, 0.24]], [CAT.s + 26, CAT.w + 11, [0.82, 0.82, 0.78]], [CAT.s - 18, CAT.w + 11, [0.70, 0.18, 0.14]], [lso.s, lso.w, [0.82, 0.82, 0.78], -0.9], [lso.s + 1.6, lso.w + 0.5, [0.82, 0.82, 0.78], -0.9], [158, 24, [0.24, 0.32, 0.62]], [100, 22, [0.45, 0.30, 0.18]], [186, 24, [0.24, 0.32, 0.62]]];
-    for (const [s, w, col, dz] of crew) { const b = z + (dz || 0); box(s, w, 0.13, 0.2, b, b + 0.85, [0.14, 0.15, 0.2]); box(s, w, 0.15, 0.27, b + 0.85, b + 1.45, col); box(s, w, 0.13, 0.13, b + 1.48, b + 1.78, col); }
   }
   // The plate that rises behind the plane on the catapult.
+  // ----- the people on deck, in deck coordinates. A figure is built standing at the origin facing the bow, then posed and put in its place -----
+  const JERSEY = { yellow: [0.92, 0.76, 0.12], green: [0.15, 0.50, 0.25], white: [0.90, 0.90, 0.87], red: [0.76, 0.15, 0.11], purple: [0.46, 0.25, 0.62], blue: [0.15, 0.30, 0.64], brown: [0.44, 0.29, 0.18] };
+  function person(m, s, w, face, col, pose) {
+    const o = pose || {}, lean = o.lean || 0, hip = o.kneel ? 0.46 : 0.88, navy = [0.12, 0.14, 0.19], skin = [0.70, 0.53, 0.40], dark = [0.06, 0.06, 0.07];
+    const cf = Math.cos(face), sf = Math.sin(face), put = q => [s + q[0] * cf - q[1] * sf, w + q[0] * sf + q[1] * cf, DECK.z + (o.dz || 0) + q[2]];
+    const bend = q => { const z = q[2] - hip, c = Math.cos(lean), n = Math.sin(lean); return [q[0] * c + z * n, q[1], hip + z * c - q[0] * n]; };       // above the hips the body leans forward
+    const box = (x0, x1, y0, y1, za, zb, c, f) => { m.map = q => put(f ? f(q) : q); m.box(x0, x1, y0, y1, za, zb, c); };
+    for (const y of [-0.17, 0.05]) box(-0.09, 0.09, y, y + 0.12, 0, hip, navy);
+    box(-0.12, 0.12, -0.21, 0.21, hip, hip + 0.60, col, bend);
+    box(-0.128, 0.128, -0.218, 0.218, hip + 0.20, hip + 0.50, col.map(v => v * 0.72), bend);                 // float coat
+    box(-0.09, 0.10, -0.09, 0.09, hip + 0.63, hip + 0.86, skin, bend);
+    box(-0.105, 0.105, -0.105, 0.105, hip + 0.76, hip + 0.90, col, bend);                                    // cranial
+    box(0.09, 0.115, -0.09, 0.09, hip + 0.71, hip + 0.77, dark, bend);                                       // goggles
+    for (const [y, a] of [[-0.27, o.armL || 0], [0.27, o.armR || 0]]) {
+      // an arm at 0 hangs, at a quarter turn points ahead, at half a turn points straight up
+      const sh = hip + 0.56, arm = q => { const z = q[2] - sh, c = Math.cos(a), n = Math.sin(a); return bend([q[0] * c - z * n, q[1], sh + z * c + q[0] * n]); };
+      box(-0.05, 0.05, y - 0.05, y + 0.05, -0.52 + sh, sh, col, arm); box(-0.045, 0.045, y - 0.045, y + 0.045, sh - 0.62, sh - 0.52, skin, arm);
+    }
+    m.map = null;
+  }
+  // Who stands where when the deck is working: checkers by the catapult, the signal officers on their platform, a director and the hands by the island.
+  const SHOOTER = [CAT.s + 20, CAT.w + 8], AFT = Math.PI - ANGLE;
+  function crew(m) {
+    const J = JERSEY, at = (l, c) => { const q = Sim.fromLand(l, c); return [q.s, q.w]; };
+    person(m, CAT.s + 3, CAT.w + 9, -Math.PI / 2, J.green, { kneel: true, armR: 2.7 }); person(m, CAT.s + 3, CAT.w - 9, Math.PI / 2, J.white, { kneel: true });
+    const [ls, lw] = at(38, -21); person(m, ls - 1.6, lw - 0.3, AFT, J.white, { armR: 2.3, dz: -0.9 }); person(m, ls + 0.2, lw + 0.5, AFT, J.white, { dz: -0.9 }); person(m, ls + 1.9, lw - 0.2, AFT + 0.3, J.yellow, { dz: -0.9 });
+    person(m, CAT.s - 36, CAT.w + 9, Math.PI * 0.85, J.yellow, { armL: 2.9, armR: 2.9 });
+    [[112, 25.3, J.brown], [118, 25, J.blue], [124, 25.6, J.yellow], [131, 25, J.red], [138, 25.4, J.purple], [143, 25.1, J.green]].forEach(([s, w, c], i) => person(m, s, w, -Math.PI / 2 + (i % 3 - 1) * 0.4, c, i === 2 ? { armR: 1.5 } : null));
+  }
+  // The catapult officer, in the few sharp poses of the launch: waiting, winding the engines up, returning the salute, touching the deck, pointing down the track.
+  const SHOOT = [[-2.65, {}], [-2.65, { armR: 3.0 }], [-2.65, { armR: 2.55 }], [-2.65, { armR: 2.3, armL: 0.15 }], [0.2, { kneel: true, lean: 0.95, armR: 0.35 }], [0.2, { kneel: true, lean: 0.45, armR: 1.25 }]];
   function deflector(m) { m.quad([CAT.s - 26, CAT.w - 6, DECK.z], [CAT.s - 26, CAT.w + 6, DECK.z], [CAT.s - 22.8, CAT.w + 6, DECK.z + 3.6], [CAT.s - 22.8, CAT.w - 6, DECK.z + 3.6], [0.36, 0.38, 0.38]); }
 
   // ----- the cockpit, in metres from the pilot's eye: forward, right, up -----
@@ -424,7 +453,7 @@ void main() {
     T.noise = texture(seaTile(), { repeat: true }); T.own = texture(deckPaint(LOOKS.own)); T.foe = texture(deckPaint(LOOKS.foe));
     T.white = texture({ width: 1, height: 1, data: new Uint8Array([255, 255, 255, 255]) }, { mip: false }); T.panel = null;
     const build = (name, f) => { const m = new Mesh(); f(m); M[name] = m.done(); };
-    build('own', m => carrier(m, LOOKS.own, true)); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
+    build('own', m => carrier(m, LOOKS.own, true)); build('crew', crew); SHOOT.forEach(([face, pose], i) => build('shooter' + i, m => person(m, SHOOTER[0], SHOOTER[1], face, JERSEY.yellow, pose))); build('foe', m => carrier(m, LOOKS.foe, false)); build('jbd', deflector);
     build('jet', m => fighter(m, [0.58, 0.62, 0.65], { stores: true, live: true, badge: [0.79, 0.63, 0.23] })); build('bomber', bomber);
     for (const k in PARTS) { if (PARTS[k].length > 1) { build(k + 'L', m => PARTS[k](m, -1)); build(k + 'R', m => PARTS[k](m, 1)); } else build(k, PARTS[k]); }
     build('cockpit', cockpit); build('stick', stickMesh); build('lever', leverMesh); for (const s of SWITCHES) build('sw_' + s.k, m => switchMesh(m, s));
@@ -514,6 +543,7 @@ void main() {
     gl.uniform1i(v.uN, 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.noise); gl.activeTexture(gl.TEXTURE0);
     const own = shipMatrix(sc.own, sc.sw, cam, 0);
     drawMesh(M.own, own, T.own); if (sc.jbd) drawMesh(M.jbd, own);
+    drawMesh(M.crew, own); drawMesh(M['shooter' + (sc.shooter | 0)], own);
     if (sc.foe) drawMesh(M.foe, shipMatrix(sc.foe, null, cam, sc.foe.sunk ? sc.foe.sinkT * 1.1 : 0), T.foe);
     gl.uniform1f(v.uGloss, 0.25);
     for (const f of sc.foes) { const b = Sim.basis(f.hdg, 0, f.bank); drawMesh(M.bomber, bodyMatrix(b.f, b.r, b.u, f.x - cam.x, f.y - cam.y, f.z - cam.z)); }

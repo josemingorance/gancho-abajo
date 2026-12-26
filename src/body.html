@@ -30,7 +30,7 @@
   <div class="card title" id="card-title" tabindex="-1">
     <p class="kicker">Simulador de caza embarcado</p>
     <h1>Gancho abajo</h1>
-    <p>Sales por la catapulta, atacas al portaaviones rival y vuelves a engancharte a tu cubierta. El avión pesa, tarda y se cae como uno de verdad.</p>
+    <p>Sales por la catapulta, atacas al portaaviones rival y vuelves a engancharte a tu cubierta. El avión pesa, tarda y se cae como uno de verdad. En vuelo libre practicas lo que quieras, con el mar y la hora que elijas.</p>
     <p class="warn" id="no-gl" hidden>Este navegador no ofrece gráficos 3D (WebGL) y sin ellos no hay simulador. Prueba con otro navegador o activa la aceleración gráfica.</p>
     <div class="row">
       <button class="btn primary" id="b-start" type="button">Misión</button>
@@ -60,6 +60,11 @@
       <button class="btn phone" id="b-tilt" type="button">Inclinación: no</button>
       <button class="btn" id="b-title-help" type="button">Mandos</button>
       <button class="btn" id="b-title-shop" type="button">Hangar</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="b-free-from" type="button">Libre: desde la catapulta</button>
+      <button class="btn" id="b-sea" type="button">Mar: marejada</button>
+      <button class="btn" id="b-hour" type="button">Hora: mediodía</button>
     </div>
     <p class="opt phone" id="tilt-note">También puedes pilotar inclinando el teléfono: actívalo con «Inclinación» y sujétalo como te sea cómodo, que esa postura será el centro.</p>
     <p class="foot" id="title-foot"></p>
@@ -232,6 +237,16 @@
         <li>La pista mira 9 grados a la izquierda del barco y se te va hacia la derecha. Corrige con alabeos pequeños.</li>
         <li>Al tocar, motor a fondo. Si ningún cable te para, vuelves al aire. Si el oficial dice «¡Al aire!», se obedece.</li>
       </ol>
+    </section>
+    <section>
+      <h3>A bordo</h3>
+      <dl class="binds">
+        <dt><b>Torre</b></dt><dd>Capitán de fragata Andrés Quiroga, «Jefe». Manda en la cubierta de vuelo y te da la bienvenida a bordo</dd>
+        <dt><b>Catapulta</b></dt><dd>Alférez de navío Marta Ibarra, «Chispa». De amarillo, delante y a tu derecha: te devuelve el saludo, toca la cubierta y señala a proa. Entonces sales</dd>
+        <dt><b>Señales</b></dt><dd>Teniente de navío Íñigo Salcedo, «Pala». En su plataforma de popa, a babor: te habla en la senda y pone nota a cada pasada</dd>
+        <dt><b>Control</b></dt><dd>Brigada Lucía Ferrer. Te recoge a una milla y vigila tu combustible</dd>
+        <dt><b>Cubierta</b></dt><dd>Amarillo dirige los aviones, verde es catapultas y cables, blanco seguridad, rojo armamento, morado combustible, azul calzos y marrón jefes de avión</dd>
+      </dl>
     </section>
     <section>
       <h3>Joystick o mando</h3>
