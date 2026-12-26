@@ -1,0 +1,104 @@
+# Gancho abajo
+
+Simulador de caza embarcado en primera persona, para un jugador contra la máquina. Sales por la catapulta, atacas al portaaviones rival, vuelves con el combustible que te quede y te enganchas a tu cubierta.
+
+**Jugar:** https://josemingorance.github.io/gancho-abajo/
+
+El avión se mueve por las fuerzas que recibe: pesa, tarda en responder, pierde velocidad en los virajes y se cae si le falta aire. Hay tres maneras de volar:
+
+- **Misión.** Oleadas de barcos rivales, bombarderos contra el tuyo y una caja para mejorar el avión en el hangar.
+- **Escuela de apontaje.** Empiezas en la senda, a una milla del barco, y repites la pasada las veces que quieras. También puede empezar en el circuito completo.
+- **Vuelo libre.** El avión, el barco y nada más.
+
+La versión anterior, de corte arcade, está en `arcade.html`. Las dos comparten la caja y las mejoras. Si juegas a la antigua, los ajustes nuevos (ayuda, palanca y joystick) vuelven a su valor inicial.
+
+## Mandos
+
+| Tecla | Acción |
+| --- | --- |
+| `↓` `↑` | Palanca: `↓` tira y sube el morro, `↑` empuja (se puede invertir) |
+| `←` `→` | Palanca: alabeo |
+| `W` `S` | Motor. Hace tope al 80 %; suelta y vuelve a pulsar `W` para la poscombustión |
+| `A` `D` | Pedales. En cubierta giran la rueda de morro |
+| `,` `.` | Compensador: cambia el ángulo de aproximación |
+| `B` | Aerofreno en vuelo, frenos en cubierta |
+| `G` · `F` · `H` | Tren · flaps (arriba, medio, todo) · gancho |
+| `Intro` | Saludar, para que dispare la catapulta |
+| `T` | Ayuda de apontaje. Con el avión limpio, mantiene la velocidad |
+| `Espacio` · `X` | Disparar o soltar · cambiar de arma (`1` cañón, `2` cohetes, `3` bombas) |
+| `C` · `Z` · `V` | Mirar a tu barco · zoom · vista exterior |
+| `R` · `J` | Remolque a la catapulta, u otra pasada en la escuela · vaciar combustible |
+| `M` | El ratón pasa a ser la palanca |
+| `P` · `K` | Pausa · hoja con todos los mandos |
+
+- **Ratón.** Con `M`, el movimiento es la palanca, la rueda es el motor, el botón izquierdo dispara y el derecho cambia de arma. Sin `M`, arrastrar sirve para mirar alrededor.
+- **Joystick o mando.** Conéctalo y pulsa un botón. En `K` se ven sus ejes y botones y se cambia cualquiera.
+- **Pantalla táctil.** Aparecen una palanca, una barra de motor y los botones. Se juega mejor en horizontal.
+
+### Pilotar inclinando el móvil
+
+El botón «Inclinación», en la portada y en la pausa, o «Inclinar», junto a los botones táctiles, convierte el teléfono en la palanca. El navegador pide permiso para usar el sensor de movimiento.
+
+- Gíralo como un volante para virar: el avión toma la inclinación que le des, y con el móvil nivelado vuela con las alas niveladas.
+- Inclina hacia ti la parte de arriba para subir el morro y aléjala para bajarlo. El interruptor que invierte la palanca no cambia esto.
+- La postura en la que lo sujetas al activarlo es el centro. «Centrar» vuelve a tomarla cuando quieras.
+- Solo funciona con el juego abierto desde un enlace `https` en el navegador del móvil.
+- En Android, ponlo en horizontal y bloquea entonces la rotación. En iPhone el bloqueo solo fija la vertical: déjalo quitado para jugar en horizontal.
+
+## Una salida completa
+
+1. **Catapulta.** Flaps en medio, motor al tope y `Intro`. Ya en el aire, tren y flaps arriba.
+2. **Ataque.** El aro del visor marca dónde caerá la bomba o el cohete si lo sueltas en ese instante. El barco rival dispara a partir de unos cuatro kilómetros.
+3. **Vuelta.** A tres millas por popa, baja de 250 nudos: tren, dos toques de flaps y gancho.
+4. **Senda.** La palanca fija el ángulo de ataque, 8,1 grados, y el motor manda en la altura. La bola ámbar entre las luces verdes indica que vas en la senda. Las turbinas tardan, así que hay que adelantarse.
+5. **Eje.** La pista está girada 9 grados a la izquierda y el barco avanza, así que se te va hacia la derecha. Se corrige con alabeos pequeños.
+6. **Toma.** Al tocar, motor a fondo. Si ningún cable te para, vuelves al aire. Si el oficial dice «¡Al aire!», se obedece.
+
+El oficial de señales pone nota a cada pasada. El cable que se busca es el tercero.
+
+En la pausa, «Que vuele el piloto automático» hace la salida entera con los mismos mandos que tú. Esa misión no suma a la caja.
+
+### Ayudas
+
+Todas empiezan apagadas. `T` elige entre apontar a mano, con gas automático, o con gas y senda, que es lo más fácil. Las dos se inspiran en sistemas que llevan los cazas embarcados de verdad.
+
+## Qué simula
+
+- Un cuerpo rígido con seis grados de libertad, calculado 240 veces por segundo: sustentación, resistencia, empuje, peso e inercias.
+- Mandos eléctricos con límite de 7,5 g, y otra ley distinta con los flaps fuera.
+- Atmósfera que pierde densidad con la altura, resistencia cerca de la velocidad del sonido y entrada en pérdida con vibración.
+- Turbinas que tardan en acelerar y gastan según lo que empujan. A fondo sin poscombustión hay para unos 25 minutos; con ella, para unos ocho.
+- Peso que baja al gastar combustible y armas, y que cambia la velocidad de aproximación.
+- Visión que se estrecha con las g y pérdida de consciencia si te pasas.
+- Barco que navega y cabecea con la mar, viento sobre cubierta, aire revuelto detrás de la popa, tren con amortiguadores, cuatro cables y catapulta.
+- Sistema óptico de apontaje, luces de ángulo de ataque y un oficial que habla y califica.
+- Proyectiles con su propia trayectoria.
+
+## Qué no simula
+
+- Los aviones y los barcos son inventados. Las cifras se acercan a las de un caza embarcado de los años ochenta, pero no reproducen ninguno.
+- No hay misiles, radar, averías, repostaje en vuelo, noche ni mal tiempo.
+- La munición, el blindaje y el dinero siguen reglas de juego.
+- No sirve para aprender a volar.
+
+## De dónde salen las cifras
+
+Fuentes públicas consultadas en diciembre de 2026. Las ecuaciones están escritas para este juego, sin código ajeno.
+
+- [Modelo de un caza embarcado y su aproximación al barco](https://arxiv.org/pdf/1901.07951)
+- [Empuje y dimensiones de la familia de motores F404](https://www.geaerospace.com/sites/default/files/2022-01/F404%20Family%20Data%20Sheet_UPDATED.pdf)
+- [Ángulo de ataque y velocidad de aproximación](https://apps.dtic.mil/sti/pdfs/ADA239511.pdf)
+- [Aire revuelto detrás del barco](https://apps.dtic.mil/sti/pdfs/ADA527798.pdf)
+- [Sistema óptico de apontaje](https://www.airspacemag.com/how-things-work/the-meatball-8421491/)
+- [Aceleración de la catapulta](https://pumas.nasa.gov/sites/default/files/examples/03_23_02_1.pdf)
+- [Ayudas modernas de apontaje](https://news.usni.org/2016/06/30/navys-magic-carpet-simplifies-carrier-landings-interim-fielding-fall)
+- [Capacidad de viraje, citada en un foro](https://forum.warthunder.com/t/f-a-18-hornet-legacy-history-performance-discussion/3725?page=4). Es la fuente más floja de la lista.
+
+## Detalles
+
+- Es un único archivo, `index.html`, sin dependencias ni compilación. Se abre directamente en cualquier navegador con WebGL.
+- Ajusta solo la nitidez si la gráfica del equipo no da abasto. Con poca batería, algunos navegadores limitan las páginas a 30 imágenes por segundo.
+- El progreso (caja, mejoras, mejor misión y ajustes) se guarda solo en tu navegador, con `localStorage`. El juego no envía datos a ningún servidor.
+- Las tipografías se cargan desde Google Fonts. Sin conexión se usan las del sistema.
+
+No se ha elegido licencia para este repositorio.
